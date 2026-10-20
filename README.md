@@ -168,7 +168,7 @@ Vollständiger DSG-Kontext in `docs/technik-stack.md`.
 | [`docs/referenzen.md`](docs/referenzen.md) | Quellen, Normen, andere GRADweight-Repos |
 | [`docs/grenzen.md`](docs/grenzen.md) | Was der Kern NICHT kann — Beweislage |
 | [`AGENTS.md`](AGENTS.md) | Konventionen für Agent- und Teamarbeit |
-| [`examples/demo.py`](examples/demo.py) | Kompletter Showback-Bericht (erfundene Daten) |
+| [`examples/demo.py`](examples/demo.py) | Kompletter Showback-Report (erfundene Daten) |
 
 **Kontakt:** [edin@gradweight.ch](mailto:edin@gradweight.ch) ·
 [gradweight.ch](https://gradweight.ch)
