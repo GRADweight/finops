@@ -1,13 +1,15 @@
 {
   "_meta": {
-    "version": "0.1.0",
-    "description": "FinOps-Bench: deterministische Cases, null Netz. Kategorien: pricing, routing, budget, anomaly. Jeder Case tragt eine note mit der Begrundung des erwarteten Verhaltens (s. docs/vorgehen.md). Regression via scripts/make-baseline.py.",
+    "version": "0.2.0",
+    "description": "FinOps-Bench: deterministische Cases, null Netz. Kategorien: pricing, routing, budget, anomaly, forecast, ingest. Jeder Case tragt eine note mit der Begrundung des erwarteten Verhaltens (s. docs/vorgehen.md). Regression via scripts/make-baseline.py.",
     "conventions": {
       "expect.tol": "Toleranz fuer Float-Vergleich (Standard 1e-6)",
       "pricing.input": "model, input, output, cached, context, reasoning",
       "routing.input": "quality, sensitivity, budget, context (Router aus Standard-Szenario)",
       "budget.input": "total, currency, records (Liste von Ausgaengen)",
       "anomaly.input": "series (+ optional window)",
+      "forecast.input": "total, spent, elapsed_days (+ period_days, + expect.warning/overrun_ratio)",
+      "ingest.input": "data (FOCUS-Zeilen), currency (+ optional mismatch/expect_mismatch)",
       "note": "Begrundung des erwarteten Verhaltens, z. B. 'DSG blockiert Cloud-Modell'"
     }
   },
@@ -150,6 +152,62 @@
       "kind": "anomaly",
       "input": {"detector": "median", "series": [1, 2, 3, 4, 5, 6, 7, 100], "window": 7},
       "expect": {"min_alerts": 1}
+    },
+
+    {
+      "id": "f-01",
+      "category": "forecast",
+      "note": "On-Pace: 50 CHF in 15 Tagen bei 100 CHF Budget / 30 Tage => pace 1.0 => OK (eps schützt Float-Dreistellung). Burn-down-Prufung: 30 Tage bis budget, heute 15 Tage, 50/100 ausgegeben -> exakt on-pace.",
+      "kind": "pace",
+      "input": {"total": 100.0, "spent": 50.0, "elapsed_days": 15.0, "period_days": 30.0},
+      "expect": {"status": "ok", "pace_ratio": 1.0, "projected_total": 100.0, "tol": 1e-6}
+    },
+    {
+      "id": "f-02",
+      "category": "forecast",
+      "note": "Over-Pace: 80 CHF in 15 Tagen bei 100/30 => pace 1.6 > overrun_ratio 1.2 => PROJECTED_OVER. Projizierter Endbetrag = 80/15*30 = 160 CHF.",
+      "kind": "pace",
+      "input": {"total": 100.0, "spent": 80.0, "elapsed_days": 15.0, "period_days": 30.0},
+      "expect": {"status": "projected_over", "pace_ratio": 1.6, "projected_total": 160.0, "tol": 1e-6}
+    },
+    {
+      "id": "f-03",
+      "category": "forecast",
+      "note": "Null-Budget mit Verbrauch: 10 CHF bei 0 CHF Budget => pace inf => PROJECTED_OVER (fail-loud). Kein stiller Durchlass. Projiziert: 10 verbraucht + 20 rest-Tage * 1.0 CHF/Tag = 30. pace_ratio ist inf (nicht vergleichbar, daher nicht in expect).",
+      "kind": "pace",
+      "input": {"total": 0.0, "spent": 10.0, "elapsed_days": 10.0, "period_days": 30.0},
+      "expect": {"status": "projected_over", "projected_total": 30.0, "tol": 1e-6}
+    },
+
+    {
+      "id": "g-01",
+      "category": "ingest",
+      "note": "FOCUS bare-list-Import: 3 Ressourcen, 2 Accounts, USD. Total = 12.5 + 3.5 + 7.0 = 23.0. By-account-Split (AWS-Prod 16, OpenAI 7). Meter-Records erzeugbar via as_meter_record().",
+      "kind": "focus",
+      "input": {
+        "currency": "USD",
+        "data": [
+          {"resourceId": "i-1", "accountId": "111", "accountName": "AWS-Prod", "service": "AmazonEC2", "region": "eu-west-1", "period": "2026-08", "cost": 12.5, "currency": "USD"},
+          {"resourceId": "i-2", "accountId": "111", "accountName": "AWS-Prod", "service": "AmazonS3",  "region": "eu-west-1", "period": "2026-08", "cost": 3.5},
+          {"resourceId": "m-1", "accountId": "222", "accountName": "OpenAI",     "service": "gpt-4o-mini","region": "--",       "period": "2026-08", "cost": 7.0, "model": "gpt-4o-mini"}
+        ]
+      },
+      "expect": {"total": 23.0, "line0_cost": 12.5, "tol": 1e-6}
+    },
+    {
+      "id": "g-02",
+      "category": "ingest",
+      "note": "FOCUS-Currency-Mismatch: 3 USD-Lines, parser erwartet CHF => FocusCurrencyMismatchError (fail-loud, kein Mischen).",
+      "kind": "focus",
+      "input": {
+        "currency": "CHF",
+        "mismatch": true,
+        "expect_mismatch": "mismatch",
+        "data": [
+          {"resourceId": "i-1", "accountId": "111", "accountName": "AWS-Prod", "service": "AmazonEC2", "region": "eu-west-1", "period": "2026-08", "cost": 12.5, "currency": "USD"}
+        ]
+      },
+      "expect": {"mismatch": true}
     }
   ]
 }

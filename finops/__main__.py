@@ -17,6 +17,8 @@ import sys
 from . import bench as _bench_mod
 from .anomaly import detect_any
 from .budget import AlertLevel, Budget, BudgetRegistry
+from .forecast import PaceStatus, pace
+from .ingest import parse_focus
 from .meter import CostMeter
 from .pricing import LocalTCOInputs, PriceCatalog
 from .router import standard_router
@@ -152,6 +154,25 @@ def cmd_demo(_args):
     split = chargeback_split(100.0, {"A": 2, "B": 1, "C": 1})
     for name, cost in split.items():
         print(f"  {name}: {cost:.2f}")
+
+    # 9. Forecasts — Pace / Burn-Down
+    print("\n## 9. Pace / Burn-down (FinOps Inform-Operate)")
+    print(pace(total=500.0, spent=380.0, elapsed_days=18.0, period_days=30.0).audit())
+    print(pace(total=500.0, spent=100.0, elapsed_days=18.0, period_days=30.0).audit())
+
+    # 10. FOCUS-Import (Rechnung -> Meter)
+    print("\n## 10. FOCUS-Import (Cloud-Rechnung -> Meter-Vokabular)")
+    summary = parse_focus([
+        {"resourceId": "i-1", "accountId": "111", "accountName": "AWS-Prod",
+         "service": "AmazonEC2", "region": "eu-west-1", "period": "2026-08",
+         "cost": 42.50, "currency": "USD"},
+        {"resourceId": "m-1", "accountId": "222", "accountName": "OpenAI",
+         "service": "gpt-4o-mini", "region": "--", "period": "2026-08",
+         "cost": 9.50, "model": "gpt-4o-mini"},
+    ], currency="USD")
+    print(summary.audit())
+    for ln in summary.lines:
+        print(f"  {ln.resource_id} -> {ln.as_meter_record()['model']} ({ln.cost:.2f} {ln.currency})")
     return 0
 
 
@@ -165,7 +186,21 @@ def main(argv=None):
         return cmd_bench(rest)
     if cmd == "demo":
         return cmd_demo(rest)
-    print(f"Unbekannter Befehl: {cmd!r}.  Verfügt: bench, demo")
+    if cmd == "forecast":
+        import argparse
+        ap = argparse.ArgumentParser(prog="finops forecast")
+        ap.add_argument("total", type=float, help="Budget (z. B. 500.0)")
+        ap.add_argument("spent", type=float, help="Bisher (z. B. 380.0)")
+        ap.add_argument("elapsed_days", type=float, default=15.0)
+        ap.add_argument("period_days", type=float, default=30.0)
+        ap.add_argument("--warn", type=float, default=1.0, dest="warn")
+        ap.add_argument("--over", type=float, default=1.2, dest="over")
+        a = ap.parse_args(rest)
+        b = pace(a.total, a.spent, a.elapsed_days, a.period_days,
+                 warning_ratio=a.warn, overrun_ratio=a.over)
+        print(b.audit())
+        return 0 if b.status == PaceStatus.OK else 1
+    print(f"Unbekannter Befehl: {cmd!r}.  Verfügt: bench, demo, forecast")
     return 1
 
 

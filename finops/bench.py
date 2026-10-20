@@ -128,6 +128,52 @@ def _run_case(case: Dict[str, Any]) -> CaseResult:
                              f'min_alerts>= {expect.get("min_alerts", 1)}',
                              f'alerts={len(alerts)} ({[a.detected for a in alerts]})')
 
+        if kind == "pace":
+            # finops.forecast.pace — Tempo -> Status (fail-loud)
+            from .forecast import pace, PaceStatus
+            b = pace(
+                total=inp["total"], spent=inp["spent"],
+                elapsed_days=inp.get("elapsed_days", 0.0),
+                period_days=inp.get("period_days", 30.0),
+                warning_ratio=expect.get("warning_ratio", 1.0),
+                overrun_ratio=expect.get("overrun_ratio", 1.2),
+            )
+            exp_status = expect["status"]
+            ok = b.status.value == exp_status
+            # pace_ratio nur vergleichen, wenn in expect (inf nicht vergleichbar)
+            if "pace_ratio" in expect:
+                ok = ok and abs(b.pace_ratio - expect["pace_ratio"]) <= tol
+            if "projected_total" in expect:
+                ok = ok and abs(b.projected_total - expect["projected_total"]) <= tol
+            return CaseResult(case["id"], case["category"], ok,
+                             f'status={exp_status}',
+                             f'status={b.status.value},pace={b.pace_ratio},proj={b.projected_total}')
+
+        if kind == "focus":
+            # finops.ingest.parse_focus — FOCUS-Rechnung -> Meter-Vokabular
+            from .ingest import parse_focus, FocusCurrencyMismatchError
+            data = inp["data"]
+            # Optionaler Currency-Mismatch-Test
+            if inp.get("mismatch"):
+                try:
+                    parse_focus(data, currency=inp.get("currency", "CHF"))
+                    got = "no-exception"
+                except FocusCurrencyMismatchError:
+                    got = "mismatch"
+                ok = got == (inp.get("expect_mismatch") or "mismatch")
+                return CaseResult(case["id"], case["category"], ok,
+                                 f'mismatch={inp.get("expect_mismatch", "mismatch")}',
+                                 got)
+            summary = parse_focus(data, currency=inp.get("currency", "USD"))
+            ok = (abs(summary.total - expect.get("total", float("nan"))) <= tol
+                  and abs(summary.lines[0].cost - expect.get("line0_cost", float("nan"))) <= tol
+                  if expect.get("total", None) is not None
+                  and expect.get("line0_cost", None) is not None
+                  else (abs(summary.total - expect.get("total", float("nan"))) <= tol))
+            return CaseResult(case["id"], case["category"], ok,
+                             f'total={expect.get("total")}',
+                             f'total={summary.total},lines={len(summary.lines)}')
+
         return CaseResult(case["id"], case["category"], False, "n/a",
                           f'unknown kind {kind!r}')
     except Exception as e:

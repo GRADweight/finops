@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "gradweight-finops"
 description = "GRADweight AI FinOps, lauffähig. Deterministischer Kern: Token-Kosten mit Bucket-Normalisierung (OpenAI-inclusive vs. Anthropic-exclusive), Scope (Framework 2025), Routing (Qualität/Budget/DSG, fail-loud), Budget/Alerts, Anomalie-Erkennung (MAD-Median + Step-Change), Showback/Chargeback. FinOps-Bench mit Regression. Null Netz, null externe Abhängigkeit im Kern."
-version = "0.1.0"
+version = "0.2.0"
 authors = [{ name = "GRADweight GmbH" }]
 readme = "README.md"
 requires-python = ">=3.8"

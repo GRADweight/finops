@@ -117,5 +117,40 @@
     "passed": true,
     "expected": "min_alerts>= 1",
     "got": "alerts=1 (['median'])"
+  },
+  {
+    "id": "f-01",
+    "category": "forecast",
+    "passed": true,
+    "expected": "status=ok",
+    "got": "status=ok,pace=1.0,proj=100.0"
+  },
+  {
+    "id": "f-02",
+    "category": "forecast",
+    "passed": true,
+    "expected": "status=projected_over",
+    "got": "status=projected_over,pace=1.6,proj=160.0"
+  },
+  {
+    "id": "f-03",
+    "category": "forecast",
+    "passed": true,
+    "expected": "status=projected_over",
+    "got": "status=projected_over,pace=inf,proj=30.0"
+  },
+  {
+    "id": "g-01",
+    "category": "ingest",
+    "passed": true,
+    "expected": "total=23.0",
+    "got": "total=23.0,lines=3"
+  },
+  {
+    "id": "g-02",
+    "category": "ingest",
+    "passed": true,
+    "expected": "mismatch=mismatch",
+    "got": "mismatch"
   }
 ]

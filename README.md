@@ -2,8 +2,8 @@
 
 **Das Vorgehen, um KI-Kosten in einem Schweizer KMU zu messen, zuzuordnen
 und zu steuern.** Nicht ein Dashboard, das verspricht — ein **technisch
-prüfbares Vorgehen**: ein deterministischer Kern, 17 dokumentierte
-FinOps-Bench-Cases, 55 pytest-Tests, CI grün auf Python 3.9/3.11/3.12,
+prüfbares Vorgehen**: ein deterministischer Kern, 22 dokumentierte
+FinOps-Bench-Cases, 77 pytest-Tests, CI grün auf Python 3.9/3.11/3.12,
 null Netz, null externe Abhängigkeit im Kern.
 
 > **Statt** «wir haben ein KI-Cost-Dashboard»
@@ -40,9 +40,9 @@ das Vorgehen bestimmen — und die im Kern implementiert sind:
 
 ---
 
-## Die vier Bausteine des Vorgehens
+## Die sechs Bausteine des Vorgehens
 
-Das Vorgehen ist keine Checkliste, es ist ein **Zyklus** aus vier
+Das Vorgehen ist keine Checkliste, es ist ein **Zyklus** aus sechs
 Bausteinen — jeder ein lauffähiges Modul, jeder mit Test.
 
 ```
@@ -53,7 +53,12 @@ Bausteinen — jeder ein lauffähiges Modul, jeder mit Test.
    │ showback  │       │ Qualität  │        │ Alerts    │       │ mad + step│
    │ (Attribut)│       │ x Budget  │        │ fail-loud │       │ + chargebk │
    └──────────┘       │ x DSG     │        └──────────┘       └──────────┘
-                      └──────────┘
+                      └──────────┘                  ▲             │
+                                          ┌─────────────────────┘
+                                          ▼
+                             5. PACE (Burn-down)    6. FOCUS (Import)
+                             pace.py: kommt man im   ingest.py: Rechnung ->
+                             Budget raus? + status     Meter-Vokabular
 ```
 
 | Baustein | Modul | Was er kann (beweisbar) | Test |
@@ -62,9 +67,11 @@ Bausteinen — jeder ein lauffähiges Modul, jeder mit Test.
 | **Router** (Route) | `router.py` | wählt das günstigste Modell mit Qualität, DSG, Budget — **fail-loud** bei Nichte | `test_routing.py` |
 | **Budget** (Budget) | `budget.py` | hält Budget, gibt Warnung 80% / Block 100% — vor Monatsende, nicht danach | `test_budget.py` |
 | **Anomaly** (Operate) | `anomaly.py` | erkennt Token-Spitzen (MAD-Median + Step-Change) — bevor die Rechnung kommt | `test_anomaly.py` |
+| **Pace** (Operate) | `forecast.py` | sagt, ob man im Budget am Monatsende ankommt (4 Status, **fail-loud**) | `test_forecast.py` |
+| **FOCUS-Import** (Inform) | `ingest.py` | parse FOCUS-1.2-Rechnung in Meter-Vokabular (fail-loud bei Currency-Mismatch) | `test_ingest.py` |
 
-Jeder Baustein ist in der **FinOps-Bench** dokumentiert (17 Cases in
-`finops/bench_data/finops-bench.json`) und als Regression
+Jeder Baustein ist in der **FinOps-Bench** dokumentiert (22 Cases in
+`finops/bench_data/finops-bench.json`, 6 Kategorien) und als Regression
 gesichert (`finops/bench_data/finops-bench-baseline.json`).
 
 ---
@@ -73,9 +80,10 @@ gesichert (`finops/bench_data/finops-bench-baseline.json`).
 
 ```bash
 uv venv && uv pip install -e ".[dev]"
-python3 -m finops bench          # 17 FinOps-Bench-Cases, null Netz
-python3 -m finops demo           # kompletter Showback-Report
-python3 -m pytest -q             # 55 Tests
+python3 -m finops bench          # 22 FinOps-Bench-Cases, null Netz
+python3 -m finops demo           # kompletter Showback- + FOCUS-Report
+python3 -m finops forecast 500 380 18 30   # Pace: 500 Budget, 380 nach 18/30
+python3 -m pytest -q             # 77 Tests
 ```
 
 Das einzige Beispiel (erfundene Daten, kein Netz):
@@ -115,8 +123,10 @@ print(rec.input_tokens, rec.cached_tokens, rec.cost)
 | **Budget-Registry** — OK/Warnung/Block, Alerts vor Monatsende | `finops/budget.py` |
 | **Anomalie-Erkennung** — MAD-Median (outlier-robust) + Step-Change | `finops/anomaly.py` |
 | **Zentraler Meter** — verbucht, attribuiert, zeigt Showback/Chargeback | `finops/meter.py`, `finops/showback.py` |
-| **17 FinOps-Bench-Cases** + Regression-Snapshot | `finops/bench_data/` |
-| **55 pytest-Tests**, 4 Kategorien | `tests/` |
+| **Pace / Burn-down** — kommt man im Budget am Monatsende an (4 Status, fail-loud) | `finops/forecast.py` |
+| **FOCUS-Import** — Cloud-Rechnung (1.2 JSON) in Meter-Vokabular, fail-loud | `finops/ingest.py` |
+| **22 FinOps-Bench-Cases** (6 Kategorien) + Regression-Snapshot | `finops/bench_data/` |
+| **77 pytest-Tests**, 6 Kategorien | `tests/` |
 | **CI grün** auf Py 3.9/3.11/3.12, null Netz | `.github/workflows/finops-bench.yml` |
 | **Technischer Stack** (was wo läuft, was lokal) | `docs/technik-stack.md` |
 | **KPI-Raster** (Unit Economics, Cost-per-Task, Anomalie-Rate) | `docs/kpi.md` |
@@ -183,9 +193,9 @@ Vollständiger DSG-Kontext in `docs/technik-stack.md`.
   (10/2026).  Vor einem Einsatz eigene Preise einsetzen.
 - **Kein Ersatz für eine Finanzbuchhaltung** — finops ist eine
   Betriebsschicht *über* dem Accounting, nicht drin.
-- **Kein Auto-Mapping von Cloud-Rechnungen** — der Kern ist
-  deterministisch; FOCUS/Cloud-billing-Import ist der nächste Baustein
-  (in `docs/technik-stack.md` skizziert, nicht gebaut).
+- **Kein Cloud-native-FOCUS (CSV/Parquet)** — `ingest.py` parse
+  FOCUS-1.2-JSON (v0.2.0); native AWS CUR / Azure Export / GCP
+  BigQuery ist der nächste Baustein (`docs/technik-stack.md`).
 - **Kein Framework-Fetisch** — der Kern hat null externe
   Abhängigkeit.  OpenTelemetry/Langfuse/Cloud-native sind optionale
   Betriebsschichten, nicht Voraussetzungen.

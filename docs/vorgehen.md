@@ -38,7 +38,7 @@ FinOps Foundation (2025) definiert drei Phasen, die als Zyklus laufen:
 |---|---|---|
 | **Inform** | `CostMeter`, `Showback` | Sichtbarmachen: Wo geht das Geld?  Wer nutzt?  Wie viel pro Aufgabe?  Alle Token, alle Aufrufe, alle Scopes. |
 | **Optimize** | `ModelRouter`, `PriceCatalog`, `LocalTCO` | Auswählen: Günstigst bei Qualität, DSG, Budget.  Locales vs. Cloud.  Prompt-Caching.  Kontext-Kompression. |
-| **Operate** | `BudgetRegistry`, `Anomaly`, `Chargeback` | Halten: Alerts vor Monatsende.  Anomalie-Erkennung.  Chargeback auf Nutzer. |
+| **Operate** | `BudgetRegistry`, `Anomaly`, `Chargeback`, `Pace` | Halten: Alerts vor Monatsende.  Anomalie-Erkennung.  Chargeback auf Nutzer.  Pace / Burn-down: kommt man im Budget raus? |
 
 Der Zyklus läuft **kontinuierlich**: jeder Operate-Befund fliessen in den
 nächsten Inform-Schritt ein.  Kein einmaliger Setup, keine jährliche
@@ -221,9 +221,6 @@ for a in alerts:
 
 ### 3.3. Chargeback
 
-```python
-from finops.showback import chargeback_split
-
 # 4 Nutzer teilen sich ein Shared-Cloud-Account
 split = chargeback_split(100.0, {
     "Team AI-CX": 3,   # 3x mehr Tokens
@@ -238,6 +235,54 @@ for name, cost in split.items():
 **Ergebnis:** Chargeback-Report pro Team.  Nicht mehr «wer nutzt was»,
 sondern «wer zahlt was».
 
+### 3.4. Pace / Burn-down (kommt man im Budget raus?)
+
+Die Anomalie erkennt den *Spike*, der Pace sagt, was das Tempo
+am Monatsende macht — zwei verschiedene Fragen, zwei Bausteine:
+
+```python
+from finops import pace
+
+# 380 CHF von 500 CHF nach 18 von 30 Tagen:
+b = pace(total=500.0, spent=380.0, elapsed_days=18.0, period_days=30.0)
+print(b.audit())
+# [projected_over] pace=1.267 projected=633.33 total=500.00 remaining=-133.33 days_to_zero=23.7
+# => 633 CHF projiziert bei 500 Budget.  Kein Durchlassen ohne Warnung.
+```
+
+Vier Status: `OK` (im Tempo), `OVER_PACE` (schneller, aber noch
+erreichbar), `PROJECTED_OVER` (landet über Budget), und —
+fail-loud — null Budget mit Verbrauch ist nie `OK`.
+
+**Beweis:** `tests/test_forecast.py` — 11 Tests für Pace, Burn-down,
+fail-loud Edge-Cases (Null-Budget, null-Ellapsed, custom Ratios).
+
+### 3.5. FOCUS-Import (Rechnung → Meter)
+
+Ein Cloud-Anbieter liefert FOCUS 1.2; der Meter braucht
+Token-Usage.  `parse_focus` macht die Brücke — deterministisch,
+null Netz, fail-loud bei Currency-Mismatch:
+
+```python
+from finops import parse_focus
+
+summary = parse_focus([
+    {"resourceId": "i-1", "accountName": "AWS-Prod", "service": "AmazonEC2",
+     "region": "eu-west-1", "period": "2026-08", "cost": 42.50, "currency": "USD"},
+    {"resourceId": "m-1", "accountName": "OpenAI", "service": "gpt-4o-mini",
+     "region": "--", "period": "2026-08", "cost": 9.50, "model": "gpt-4o-mini"},
+], currency="USD")
+print(summary.audit())
+# FOCUS: 2 Lines, 52.00 USD
+#   AWS-Prod: 42.50
+#   OpenAI: 9.50
+# Jede Line -> as_meter_record() -> Meter-Vokabular
+```
+
+**Beweis:** `tests/test_ingest.py` — 11 Tests für FOCUS-JSON,
+bare-list, `meta+resources`, Currency-Mismatch fail-loud,
+`as_meter_record()`-Kompatibilität.
+
 ---
 
 ## 90-Tage-Plan (ein KMU mit 10 KI-Projekten)
@@ -246,7 +291,7 @@ sondern «wer zahlt was».
 |---|---|---|---|
 | 1-2 | Inform | 5 Scopes definieren, Meter aufbauen, erster Showback | `Scope`, `CostMeter` |
 | 3-4 | Optimize | Router in 3 Projekten einsetzen, Cache aktivieren, 2 locales evaluieren | `ModelRouter`, `LocalTCO` |
-| 5-6 | Operate | Budgets setzen, Alerts einrichten, 1 Anomaly-Alert pro Woche | `BudgetRegistry`, `anomaly` |
+| 5-6 | Operate | Budgets setzen, Alerts einrichten, 1 Anomaly-Alert pro Woche, 1 Pace-Check pro Woche | `BudgetRegistry`, `anomaly`, `pace` |
 | 7-8 | Optimize 2 | Prompt-Compression, Context-Fenster-Kompaktieren, Batch-APIs | `router` + `batch` (zukünftig) |
 | 9-10 | Operate 2 | Chargeback auf Team, 1 Chargeback per Monat | `chargeback_split` |
 | 11-12 | Review | 90-Tage-Bericht: Kosten-Reduktion, Anomalien, Chargeback-Erstausfall | Alle |
@@ -267,7 +312,7 @@ sondern «wer zahlt was».
 2. **Ein G0-Gate** — welches Budget, welche Schwellen, wer entscheidet
    (s. `governance`).
 3. **Ein Datenfluss** — wie kommen Token-Daten von den LLM-Rechnungen
-   in den Meter (s. `docs/technik-stack.md`).
+   in den Meter (s. `docs/technik-stack.md`, `finops/ingest.py`).
 4. **Ein Scope-Schema** — welche Tags, welche Owner, welche KPIs
    (s. `docs/kpi.md`).
 

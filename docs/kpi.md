@@ -120,6 +120,45 @@ Betreib-Werkzeug (nicht finops).
 
 ---
 
+## KPI 6 — Pace (v0.2.0): Kommt man im Budget raus?
+
+Pro Scope, pro Woche: wie steht das Tempo?
+
+```python
+from finops import pace, PaceStatus
+b = pace(total=500.0, spent=380.0, elapsed_days=18.0, period_days=30.0)
+b.audit()
+# [projected_over] pace=1.267 projected=633.33 total=500.00 remaining=-133.33
+```
+
+- `pace_ratio` = (spent/elapsed) / (total/period) — 1.0 = exakt im Tempo
+- `projected_total` = was man am Monatsende hat (Linear-Extrapolation)
+- `status`: OK / OVER_PACE / PROJECTED_OVER — fail-loud, nie still
+
+Ergebnis: der Alert fällt **vor** Monatsende, nicht danach.
+`tests/test_forecast.py` — 11 Tests, incl. fail-loud Edge-Cases.
+
+---
+
+## KPI 7 — FOCUS-Import (v0.2.0): Rechnung → Meter
+
+Pro Monat, pro Cloud-Anbieter: ein FOCUS-JSON-Import.
+
+```python
+from finops import parse_focus
+summary = parse_focus(doc, currency="USD")  # bare-list oder {meta, resources}
+summary.total       # 52.0
+summary.by_account  # {"AWS-Prod": 42.50, "OpenAI": 9.50}
+for ln in summary.lines:
+    ln.as_meter_record()  # -> Meter-Vokabular (cost, model, tags)
+```
+
+Ergebnis: ein Cloud-Billing-Rechnung im Meter, ohne Token-Usage
+(kein Doppelzählen, kein Currency-Mischen).
+`tests/test_ingest.py` — 11 Tests, incl. fail-loud Currency-Mismatch.
+
+---
+
 ## KPI-Export
 
 Was finops exportiert: Text/Markdown pro Monat (Showback, Chargeback),

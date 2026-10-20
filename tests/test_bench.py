@@ -33,7 +33,8 @@ def test_all_cases_pass():
 def test_bench_has_all_categories():
     results = run(load_bench())
     cats = {r.category for r in results}
-    assert {"pricing", "routing", "budget", "anomaly"} <= cats
+    assert {"pricing", "routing", "budget", "anomaly",
+            "forecast", "ingest"} <= cats
 
 
 def test_bench_case_count_ge_15():

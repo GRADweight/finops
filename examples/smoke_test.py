@@ -12,13 +12,14 @@ sys.path.insert(0, str(ROOT))
 
 def test_import():
     import finops
-    assert finops.__version__ == "0.1.0"
+    assert finops.__version__ == "0.2.0"
 
 
 def test_all_modules_present():
     for mod in ("finops.pricing", "finops.scope", "finops.router",
                 "finops.budget", "finops.anomaly", "finops.meter",
-                "finops.showback", "finops.bench"):
+                "finops.showback", "finops.forecast", "finops.ingest",
+                "finops.bench"):
         importlib.import_module(mod)
 
 
@@ -33,12 +34,14 @@ def test_bench_runs():
 
 
 def test_core_zero_network():
-    """Kern darf nur stdlib-Import haben."""
+    """Kern darf nur stdlib-Import haben (incl. forecast, ingest)."""
     # importlib importiert aus dem Kern, kein http/urllib/requests
-    src = (ROOT / "finops" / "pricing.py").read_text()
-    for bad in ("import requests", "from requests", "import http",
-                "urlopen", "httpx"):
-        assert bad not in src, f"{bad} in pricing.py — kein Netz erlaubt"
+    for mod in ("finops/pricing.py", "finops/forecast.py",
+                "finops/ingest.py"):
+        src = (ROOT / mod).read_text()
+        for bad in ("import requests", "from requests", "import http",
+                    "urlopen", "httpx"):
+            assert bad not in src, f"{bad} in {mod} — kein Netz erlaubt"
 
 
 def test_no_secrets_in_code():

@@ -10,6 +10,8 @@ Bausteinen:
   anomaly    — MAD-Median und Step-Change Anomalie-Erkennung
   meter      — zentraler Kosten-Meter mit Token-Bucket-Dedup
   showback   — Kostenzuordnung pro Scope, chargeback-Split
+  forecast   — Pace / Burn-down (Tempo, projiziertes Monatende)
+  ingest     — FOCUS-Parser (Rechnungs-Import in Meter-Vokabular)
 
 Bewusst: jede Rechnung ist prüfbar.  `finops -m bench` läuft in CI
 ohne Netz und gibt `finops-bench.json` aus.  Siehe
@@ -38,11 +40,13 @@ from .pricing import (
     PriceCatalog,
     UsageTier,
 )
+from .forecast import Burn, PaceStatus, pace
+from .ingest import FocusLine, FocusParser, parse_focus
 from .router import ModelRouter, RouteCandidate, RouteDecision
 from .scope import ProviderScope, Scope, Tagging
 from .showback import ShowbackReport, chargeback_split, showback_by_scope
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     # pricing
@@ -60,5 +64,9 @@ __all__ = [
     "CostMeter", "CostReport", "CallRecord", "normalize_usage",
     # showback
     "ShowbackReport", "chargeback_split", "showback_by_scope",
+    # forecast (pace / burn-down)
+    "pace", "Burn", "PaceStatus",
+    # ingest (FOCUS 1.1/1.2)
+    "FocusParser", "parse_focus", "FocusLine",
     "__version__",
 ]

@@ -16,8 +16,8 @@
 
 | Grenze | Warum kann er es nicht | Wo liegt der nächste Baustein |
 |---|---|---|
-| **Echte Cloud-Billing-Rechnung** (AWS/Azure/GCP) | finops rechnet *Token-Kosten* aus einem `usage`-Dict.  Cloud-Rechnungen haben eine eigene Struktur (FOCUS 1.2, nicht `gen_ai.usage`) | `docs/technik-stack.md` → FOCUS-Import (nicht gebaut) |
-| **Auto-Optimierung** (Prompt-Compression, Batch-API) | finops sagt `was` optimieren (Router, Anomalie).  Er macht es nicht (kein Prompt-Änder, kein Batch-Submit) | Ein eigener Optimizer-Baustein (nicht gebaut) |
+| **Echte Cloud-Billing-Rechnung** (Cloud-Anbieter native CSV/Parquet) | `ingest.py` parses FOCUS-JSON (bare-list, `meta+resources`) — reicht für OpenTelemetry-Span-Export oder einen Manuellen Export.  **Noch nicht gebaut:** Cloud-native CSV (AWS CUR, Azure Export, GCP BigQuery) direkt importieren | `finops/ingest.py` v0.2 (FOCUS-JSON) + nächster Baustein (Cloud-native) |
+| **Auto-Optimierung** (Prompt-Compression, Batch-API) | finops sagt `was` optimieren (Router, Anomalie, `forecast`). Er macht es nicht (kein Prompt-Änder, kein Batch-Submit) | Ein eigener Optimizer-Baustein (nicht gebaut) |
 | **Live-Monitoring in der Cloud** | finops ist lokal, deterministisch, null Netz.  Live-Monitoring heisst Cloud-native (Bedrock/GCP) | `docs/technik-stack.md` → Schicht 2 (OTel, Betrieb) |
 | **Rate-Limiting per Team** | finops hat einen Budget-Regel, nicht ein Gateway.  Rate-Limiting ist LiteLLM/Kong | `docs/technik-stack.md` → Schicht 1 (Gateway, nicht gebaut im finops) |
 | **Finanzbuchhaltung** | finops ist eine *Betriebsschicht über* dem Accounting, nicht drin.  Export ist möglich (Chargeback-Split), kein Auto-Posting | `docs/kpi.md` → Chargeback-Csv-Export (nicht gebaut) |
@@ -41,9 +41,14 @@
 | **Fail-loud bei Budget-Nichte** | `test_routing.py::test_router_budget_gate_blocks` |
 | **Budget-Alerts vor Monatsende** | `test_budget.py` (OK/WARN/THRESHOLD) |
 | **Anomalie-Erkennung** (MAD + Step) | `test_anomaly.py` |
-| **17 Bench-Cases** (deterministisch) | `finops/bench_data/finops-bench.json` + Regression |
+| **FOCUS-Import (JSON)** | `finops/ingest.py` parses FOCUS-JSON (bare-list, `meta+resources`) — `parse_focus()` + `FocusSummary` (v0.2.0) |
+| **FOCUS Cloud-native (CSV/Parquet)** | noch nicht gebaut — `ingest.py` akzeptiert nur JSON-Input |
+| **Pace / Burn-down** (Budget-Zeitreihe) | `finops/forecast.py` — `pace()` mit 4 Status-Values (v0.2.0) |
+| **22 Bench-Cases** (deterministisch, 6 Kategorien) | `finops/bench_data/finops-bench.json` + Regression |
+| **FOCUS-Currency-Mismatch fail-loud** | `finops/ingest.py::FocusCurrencyMismatchError` (v0.2.0) |
 | **Null Netz** (Kern importiert kein http) | `examples/smoke_test.py::test_core_zero_network` |
 | **Null Secrets im Code** (`API_KEY`) | `examples/smoke_test.py::test_no_secrets_in_code` |
+| **Pace fail-loud** (Null-Budget+Verbrauch `projected_over`) | `tests/test_forecast.py::test_null_budget_mit_verbrauch_fail_loud` |
 
 ---
 

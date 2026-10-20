@@ -27,8 +27,9 @@
 │  (finops: showback.py, kpi.md)                                   │
 ├──────────────────────────────────────────────────────────────────┤
 │ Schicht 3 · Betrieb (finops-Kern)                                │
-│  Meter · Router · Budget · Anomaly · Scope                        │
-│  (finops/pricing.py, router.py, budget.py, anomaly.py, scope.py)  │
+│  Meter · Router · Budget · Anomaly · Scope · Pace · FOCUS-Import │
+│  (finops/pricing.py, router.py, budget.py, anomaly.py,          │
+│   scope.py, forecast.py, ingest.py)                              │
 │  ── null Netz, null Abhängigkeit, deterministisch, fail-loud ──   │
 ├──────────────────────────────────────────────────────────────────┤
 │ Schicht 2 · Instrumentierung (optional, Betrieb)                 │
@@ -241,8 +242,10 @@ DSG-konform, kein Export).
 
 Was `finops` noch nicht hat, und die **nächsten Bausteine**:
 
-1. **FOCUS-Import** (FinOps Open Cost & Usage 1.2) —
-   Cloud-Rechnung normalisiert, nicht nur Token.
+1. **FOCUS-Import (JSON, v0.2.0)** —
+   `finops/ingest.py::parse_focus()` (bare-list, `meta+resources`)
+   — Cloud-Rechnung in Meter-Vokabular.  **Noch nicht in v0.2 gebaut:**
+   Cloud-native CSV (AWS CUR, Azure Export, GCP BigQuery).
 2. **Rate-Limiting im Gateway** (LiteLLM) — Budget
    pro Team pro Minute.
 3. **Anomaly via Cloud-native** (AWS Cost
