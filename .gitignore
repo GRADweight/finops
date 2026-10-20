@@ -1,0 +1,41 @@
+# GRADweight · finops .gitignore
+
+# MacOS
+.DS_Store
+
+# Editor
+*.swp
+*.tmp
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.eggs/
+
+# Office-Lock
+~$*
+
+# Cache
+.pytest_cache/
+.ruff_cache/
+
+# Material — interne Preismodelle, Decks, Angebotskataloge
+# (s. guardrails/.gitignore)
+material/
+
+# Keine Secrets
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+
+# Echte Kundendaten — nie committen
+*.csv
+*.parquet
+data/
+reports/

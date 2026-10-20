@@ -1,0 +1,155 @@
+{
+  "_meta": {
+    "version": "0.1.0",
+    "description": "FinOps-Bench: deterministische Cases, null Netz. Kategorien: pricing, routing, budget, anomaly. Jeder Case tragt eine note mit der Begrundung des erwarteten Verhaltens (s. docs/vorgehen.md). Regression via scripts/make-baseline.py.",
+    "conventions": {
+      "expect.tol": "Toleranz fuer Float-Vergleich (Standard 1e-6)",
+      "pricing.input": "model, input, output, cached, context, reasoning",
+      "routing.input": "quality, sensitivity, budget, context (Router aus Standard-Szenario)",
+      "budget.input": "total, currency, records (Liste von Ausgaengen)",
+      "anomaly.input": "series (+ optional window)",
+      "note": "Begrundung des erwarteten Verhaltens, z. B. 'DSG blockiert Cloud-Modell'"
+    }
+  },
+  "cases": [
+    {
+      "id": "p-01",
+      "category": "pricing",
+      "note": "gpt-4o-mini: 1M input + 1M output -> 0.15 + 0.60 = 0.75 USD (Standard-Preis, konservativ).",
+      "kind": "cost",
+      "input": {"model": "gpt-4o-mini", "input": 1000000, "output": 1000000},
+      "expect": {"cost": 0.75, "tol": 1e-9}
+    },
+    {
+      "id": "p-02",
+      "category": "pricing",
+      "note": "gpt-4o mit Prompt-Caching: 1M input wovon 300k gedcache. Nicht-gedcache 700k zum Basis-Preis 2.50, ge-cache 300k zum Cache-Preis 1.25. 1.75 + 0.375 = 2.125. Cached wird abgezogen, NICHT addiert (kein Doppelzaeheln).",
+      "kind": "cost",
+      "input": {"model": "gpt-4o", "input": 1000000, "output": 0, "cached": 300000},
+      "expect": {"cost": 2.125, "tol": 1e-9}
+    },
+    {
+      "id": "p-03",
+      "category": "pricing",
+      "note": "Token-Bucket-Dedup: inclusive input_tokens=1000 (gilt ge-cache Token mit) + cached=300 -> exklusive Bucket: input_non_cached=700, cached=300, output=200. Basis fuer Showback ohne Doppelzuehlung.",
+      "kind": "normalize",
+      "input": {"usage": {"input_tokens": 1000, "output_tokens": 200, "cached_tokens": 300}},
+      "expect": {"input_tokens": 700, "output_tokens": 200, "cached_tokens": 300}
+    },
+    {
+      "id": "p-04a",
+      "category": "pricing",
+      "note": "Gestuft: claude-3.5-sonnet unter 128k Kontext (Kasten 1: input 3, output 15). 1000/1e6*3 + 1000/1e6*15 = 0.003 + 0.015 = 0.018.",
+      "kind": "cost",
+      "input": {"model": "claude-3.5-sonnet", "input": 1000, "output": 1000, "context": 100000},
+      "expect": {"cost": 0.018, "tol": 1e-9}
+    },
+    {
+      "id": "p-04b",
+      "category": "pricing",
+      "note": "Gestuft: claude-3.5-sonnet ueber 128k Kontext (Kasten 2: input 6, output 30). 1000/1e6*6 + 1000/1e6*30 = 0.036. Gleicher Aufruf, teurerer Kasten -> Kontextlaenge ist ein Kostenstreitpunkt.",
+      "kind": "cost",
+      "input": {"model": "claude-3.5-sonnet", "input": 1000, "output": 1000, "context": 200000},
+      "expect": {"cost": 0.036, "tol": 1e-9}
+    },
+    {
+      "id": "p-05",
+      "category": "pricing",
+      "note": "Lokales Modell qwen3.6:35b: API-Rechnung = 0 (kein Anbieter). TCO kommt aus local_unit_cost (p-06), nicht aus der API.",
+      "kind": "cost",
+      "input": {"model": "qwen3.6:35b", "input": 1000, "output": 1000},
+      "expect": {"cost": 0.0, "tol": 1e-12}
+    },
+    {
+      "id": "p-06",
+      "category": "pricing",
+      "note": "Lokale TCO: 720 GPU-Stunden * 1 GPU * 0.5 CHF/Stunde + 100 Hosting + 50 Betrieb = 510 CHF/Monat. Pro Inferenz bei 50k Inferenzen: 510/50000 = 0.0102 CHF. Zaeher zum API-Vergleich.",
+      "kind": "local_tco",
+      "input": {"gpu_hours": 720, "gpu_count": 1, "gpu_hour_cost": 0.5, "host_cost": 100, "operator_cost": 50, "inferences_per_month": 50000},
+      "expect": {"monthly_cost": 510.0, "per_inference": 0.0102, "tol": 1e-9}
+    },
+
+    {
+      "id": "r-01",
+      "category": "routing",
+      "note": "Standard-Szenario, quality>=0.85 sens=low: m-mid(0.85), m-local(0.88), m-big(0.95) qualifizieren. Guenstigster within budget=10 = m-local (0.0, lokales Modell). Chosen = m-local.",
+      "kind": "route",
+      "input": {"quality": 0.85, "sensitivity": "low", "budget": 10.0, "context": 1000},
+      "expect": {"chosen": "m-local", "quality_meet": true, "budget_met": true, "sensitivity_met": true}
+    },
+    {
+      "id": "r-02",
+      "category": "routing",
+      "note": "Quality>=0.93 sens=low: Nur m-big (0.95) qualifiziert. m-mid/m-local (0.88) zuwenig. Chosen = m-big, cost ~0.025.",
+      "kind": "route",
+      "input": {"quality": 0.93, "sensitivity": "low", "budget": 10.0, "context": 1000},
+      "expect": {"chosen": "m-big", "quality_meet": true, "budget_met": true, "sensitivity_met": true}
+    },
+    {
+      "id": "r-03",
+      "category": "routing",
+      "note": "Quality>=0.99 sens=low: Kein Modell erreicht 0.99 (max 0.95). Fail-loud: chosen=None, quality_meet=False. Kein Durchlassen.",
+      "kind": "route",
+      "input": {"quality": 0.99, "sensitivity": "low", "budget": 10.0, "context": 1000},
+      "expect": {"chosen": null, "quality_meet": false, "budget_met": false, "sensitivity_met": false}
+    },
+    {
+      "id": "r-04",
+      "category": "routing",
+      "note": "Quality>=0.85 sens=high: Nur m-local (sens_max=high) darf hohe DSG-Sensitivitaet. m-mid/m-cheap/m-big haben sens_max=medium (Cloud, kein hochsensibles). Chosen = m-local.",
+      "kind": "route",
+      "input": {"quality": 0.85, "sensitivity": "high", "budget": 10.0, "context": 1000},
+      "expect": {"chosen": "m-local", "quality_meet": true, "budget_met": true, "sensitivity_met": true}
+    },
+    {
+      "id": "r-05",
+      "category": "routing",
+      "note": "Quality>=0.93 sens=low budget=0.000001: m-big qualifiziert zur Qualitaet (0.95), aber Kostenpunkt 0.025 > Budget. Fail-loud: chosen=None, budget_met=False. Kein Durchlassen ueber Budget.",
+      "kind": "route",
+      "input": {"quality": 0.93, "sensitivity": "low", "budget": 0.000001, "context": 1000},
+      "expect": {"chosen": null, "quality_meet": true, "budget_met": false, "sensitivity_met": true}
+    },
+
+    {
+      "id": "b-01",
+      "category": "budget",
+      "note": "Budget 100 CHF, Ausgaenge [10,20,30] -> 60 CHF, 60% < 80% Warnung. Level OK, nicht blockiert.",
+      "kind": "budget",
+      "input": {"total": 100.0, "currency": "CHF", "records": [10.0, 20.0, 30.0]},
+      "expect": {"level": "ok", "is_blocked": false, "ratio": 0.60, "tol": 1e-9}
+    },
+    {
+      "id": "b-02",
+      "category": "budget",
+      "note": "Budget 100 CHF, [50,35] -> 85 CHF, 85% >= 80% Warnung. Level WARNING, nicht blockiert (unter 100%).",
+      "kind": "budget",
+      "input": {"total": 100.0, "currency": "CHF", "records": [50.0, 35.0]},
+      "expect": {"level": "warning", "is_blocked": false, "ratio": 0.85, "tol": 1e-9}
+    },
+    {
+      "id": "b-03",
+      "category": "budget",
+      "note": "Budget 100 CHF, [60,50] -> 110 CHF, 110% >= 100% Schwellwert. Level THRESHOLD, is_blocked=True (fail-loud: buchung fuehrt zum Block).",
+      "kind": "budget",
+      "input": {"total": 100.0, "currency": "CHF", "records": [60.0, 50.0]},
+      "expect": {"level": "threshold", "is_blocked": true, "ratio": 1.10, "tol": 1e-9}
+    },
+
+    {
+      "id": "a-01",
+      "category": "anomaly",
+      "note": "Step-Change: [100,100,100,100,100, 800, 100,100]. 100->800 (+700%) index 5 und 800->100 (-77,4%) index 6. detect_any: min 2 Anomalien. Token-Verbrauch verdoppelt, s. FinOps Foundation Anomaly Detection.",
+      "kind": "anomaly",
+      "input": {"detector": "detect_any", "series": [100, 100, 100, 100, 100, 800, 100, 100], "window": 7},
+      "expect": {"min_alerts": 2}
+    },
+    {
+      "id": "a-02",
+      "category": "anomaly",
+      "note": "MAD-Median: [1,2,3,4,5,6,7, 100]. Window 7, z=3.5. Median 5, MAD 2, Schwelle ~10.4; Wert 100 (diff 95) ist Anomaly. MAD ist outlier-robust, kein Z-Score.",
+      "kind": "anomaly",
+      "input": {"detector": "median", "series": [1, 2, 3, 4, 5, 6, 7, 100], "window": 7},
+      "expect": {"min_alerts": 1}
+    }
+  ]
+}

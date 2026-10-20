@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gradweight-finops"
+description = "GRADweight AI FinOps, lauffähig. Deterministischer Kern: Token-Kosten mit Bucket-Normalisierung (OpenAI-inclusive vs. Anthropic-exclusive), Scope (Framework 2025), Routing (Qualität/Budget/DSG, fail-loud), Budget/Alerts, Anomalie-Erkennung (MAD-Median + Step-Change), Showback/Chargeback. FinOps-Bench mit Regression. Null Netz, null externe Abhängigkeit im Kern."
+version = "0.1.0"
+authors = [{ name = "GRADweight GmbH" }]
+readme = "README.md"
+requires-python = ">=3.8"
+# **Bewusst KEINE externen Abhängigkeiten im Kern.**
+# Der FinOps-Kern muss auf jedem Server laufen, auch ohne Netz.
+# Für Produktion: OpenTelemetry + Langfuse + Cloud-native Anomaly
+# Detection (s. docs/technik-stack.md).
+license = { text = "All Rights Reserved (s. LICENSE)" }
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Information Technology",
+    "Natural Language :: German",
+    "Natural Language :: English",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Office/Business",
+    "Topic :: Office/Business :: Financial :: Accounting",
+    "Topic :: Software Development :: Libraries :: Application Modules",
+]
+
+[project.urls]
+Homepage = "https://github.com/GRADweight/finops"
+Source = "https://github.com/GRADweight/finops"
+Documentation = "https://github.com/GRADweight/finops#readme"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["finops*"]
+
+[tool.setuptools.package-data]
+finops = ["bench_data/*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"

@@ -1,0 +1,64 @@
+"""GRADweight · finops — AI FinOps, lauffähig.
+
+Ein deterministischer, null-Netz-, null-Abhängigkeits-Kern aus sechs
+Bausteinen:
+
+  pricing    — Token-Kosten, gestufte Preise, lokale TCO, Aggregation
+  scope      — FinOps-Scope-Konzept (Framework 2025) + Tagging
+  router     — Modell-Routing nach Qualität, Kosten, DSG, Kontext
+  budget     — Budgetierung, Warnschwellen, fail-loud Alerts
+  anomaly    — MAD-Median und Step-Change Anomalie-Erkennung
+  meter      — zentraler Kosten-Meter mit Token-Bucket-Dedup
+  showback   — Kostenzuordnung pro Scope, chargeback-Split
+
+Bewusst: jede Rechnung ist prüfbar.  `finops -m bench` läuft in CI
+ohne Netz und gibt `finops-bench.json` aus.  Siehe
+docs/vorgehen.md für den Ablauf und docs/technik-stack.md für den
+vollen technischen Baumeister-Stack (was wo läuft, was mit dem Cloud-
+Anbieter, was lokal).
+
+Keine externe Abhängigkeit.  Der Kern läuft auf Python 3.8+.
+Für Produktion: OpenTelemetry + Langfuse + Cloud-native Anomaly
+Detection — s. docs/technik-stack.md.
+"""
+
+from .anomaly import (
+    Anomaly,
+    RollingMedianDetector,
+    StepChangeDetector,
+    detect_any,
+)
+from .budget import Alert, AlertLevel, Budget, BudgetRegistry
+from .meter import CallRecord, CostMeter, CostReport, normalize_usage
+from .pricing import (
+    CostAggregation,
+    DEFAULT_PRICES,
+    LocalTCOInputs,
+    Price,
+    PriceCatalog,
+    UsageTier,
+)
+from .router import ModelRouter, RouteCandidate, RouteDecision
+from .scope import ProviderScope, Scope, Tagging
+from .showback import ShowbackReport, chargeback_split, showback_by_scope
+
+__version__ = "0.1.0"
+
+__all__ = [
+    # pricing
+    "Price", "PriceCatalog", "UsageTier", "LocalTCOInputs",
+    "CostAggregation", "DEFAULT_PRICES",
+    # scope
+    "Scope", "Tagging", "ProviderScope",
+    # router
+    "ModelRouter", "RouteCandidate", "RouteDecision",
+    # budget
+    "Budget", "BudgetRegistry", "Alert", "AlertLevel",
+    # anomaly
+    "Anomaly", "RollingMedianDetector", "StepChangeDetector", "detect_any",
+    # meter
+    "CostMeter", "CostReport", "CallRecord", "normalize_usage",
+    # showback
+    "ShowbackReport", "chargeback_split", "showback_by_scope",
+    "__version__",
+]

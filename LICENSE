@@ -1,0 +1,44 @@
+# GRADweight · finops — All Rights Reserved
+#
+# Copyright (c) 2026 GRADweight GmbH
+# Alle Rechte vorbehalten.
+#
+# Dieses Repository ist Eigentum der GRADweight GmbH.  Es darf ohne
+# schriftliche Genehmigung weder kopiert, verändert, noch weitergegeben
+# werden.
+#
+# Kontaktaufnahme: edin@gradweight.ch
+#
+# **Warum All Rights Reserved statt MIT?**
+#
+# GRADweight ist eine Solo-Konsultanz für den Schweizer Mittelstand.
+# Dieses Repo ist ein **Vorgehen** — ein Baustein aus Doku, Bausteinen
+# und Beispielen — und nicht ein Produkt.  Es soll:
+#
+#   1. **Lesbar** sein (Code + Doku, keine Blackbox)
+#   2. **Lauffähig** sein (FinOps-Bench + pytest-Suite, kein Netz)
+#   3. **Prüfbar** sein (Regression-Snapshot, jeder PR zeigt, was gebrochen ist)
+#
+# Die Vorlage ist offen, damit ein Team es lesen, adaptieren und
+# erweitern kann.  Weitergabe an Dritte ist mit GRADweight abzuklären
+# (edin@gradweight.ch).  Für kommerzielle Nutzung siehe
+# docs/referenzen.md.
+#
+# Was in diesem Repo steht:
+#   - finops/         : Python-Kern (pricing, scope, router, budget,
+#                      anomaly, meter, showback, bench) — 4 Kategorien
+#   - finops/bench_data/  : 18 deterministische Cases + Regression
+#   - tests/          : pytest-Suite, 4 Kategorien
+#   - scripts/        : make-baseline.py
+#   - examples/       : demo.py (kompletter Showback-Bericht)
+#   - docs/           : Vorgehen, Framework-Referenz, Technischer
+#                      Stack, KPI, Grenzen
+#
+# Was NICHT drin ist:
+#   - Preise aus der echten Welt (nur der illustrative Standard-Katalog)
+#   - Echte Kundendaten, echte Tokens, echte Rechnungen
+#   - Code, der in Produktion ohne Anpassung läuft (s. docs/grenzen.md)
+#
+# Die Grenzen des Kernels (was der Kern kann, was nicht) sind in
+# [docs/grenzen.md](docs/grenzen.md) dokumentiert — analog zu
+# [guardrails/docs/grenzen.md](../guardrails/docs/grenzen.md).
