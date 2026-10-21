@@ -2,7 +2,8 @@
 
 Läuft in CI ohne Netz: liest finops/bench_data/finops-bench.json, führt
 jeden Case durch, vergleicht mit `expect` (tolerant für Floats) und gibt
-ein PASS/FAIL-Raster aus.  Kategorien: pricing, routing, budget, anomaly.
+ein PASS/FAIL-Raster aus.  Kategorien: pricing, routing, budget, anomaly,
+forecast, ingest, export.
 
 Regression:  scripts/make-baseline.py speichert den aktuellen Zustand in
 finops/bench_data/finops-bench-baseline.json; tests/test_bench_regression.py
@@ -173,6 +174,66 @@ def _run_case(case: Dict[str, Any]) -> CaseResult:
             return CaseResult(case["id"], case["category"], ok,
                              f'total={expect.get("total")}',
                              f'total={summary.total},lines={len(summary.lines)}')
+
+        if kind == "chargeback":
+            # finops.export.chargeback_csv — Chargeback-Split als CSV
+            from .export import chargeback_csv
+            if inp.get("fail_loud"):
+                try:
+                    chargeback_csv(inp["total"], inp.get("shares", {}),
+                                   currency=inp.get("currency", "CHF"))
+                    got = "no-exception"
+                except ValueError:
+                    got = "failloud"
+                ok = got == (inp.get("expect_fail", "failloud"))
+                return CaseResult(case["id"], case["category"], ok,
+                                 f'fail_loud={inp.get("expect_fail", "failloud")}',
+                                 got)
+            got = chargeback_csv(inp["total"], inp["shares"],
+                                 currency=inp.get("currency", "CHF"))
+            exp = expect["csv"]
+            ok = got == exp
+            return CaseResult(case["id"], case["category"], ok,
+                             "chargeback csv",
+                             f"{'ok' if ok else 'MISMATCH (len %d != %d)' % (len(got), len(exp))}")
+
+        if kind == "long":
+            # finops.export.showback_long_csv — Pivoting-CSV pro Scope
+            from .export import showback_long_csv
+            from .showback import ShowbackReport
+            reps = [
+                ShowbackReport(
+                    name=r["name"], total=r.get("total", 0.0),
+                    by_model=r.get("by_model", {}),
+                    by_use_case=r.get("by_use_case", {}),
+                    trend=r.get("trend", 0.0), alert=r.get("alert", ""),
+                )
+                for r in inp["reports"]
+            ]
+            got = showback_long_csv(reps, currency=inp.get("currency", "CHF"))
+            ok = got == expect["csv"]
+            return CaseResult(case["id"], case["category"], ok,
+                             "long csv",
+                             f"{'ok' if ok else 'MISMATCH (len %d != %d)' % (len(got), len(expect['csv']))}")
+
+        if kind == "markdown":
+            # finops.export.showback_markdown — Monatsbericht als Markdown
+            from .export import showback_markdown
+            from .showback import ShowbackReport
+            reps = [
+                ShowbackReport(
+                    name=r["name"], total=r.get("total", 0.0),
+                    by_model=r.get("by_model", {}),
+                    by_use_case=r.get("by_use_case", {}),
+                    trend=r.get("trend", 0.0), alert=r.get("alert", ""),
+                )
+                for r in inp["reports"]
+            ]
+            got = showback_markdown(reps, currency=inp.get("currency", "CHF"))
+            ok = got == expect["md"]
+            return CaseResult(case["id"], case["category"], ok,
+                             "markdown",
+                             f"{'ok' if ok else 'MISMATCH (len %d != %d)' % (len(got), len(expect['md']))}")
 
         return CaseResult(case["id"], case["category"], False, "n/a",
                           f'unknown kind {kind!r}')

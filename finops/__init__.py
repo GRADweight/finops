@@ -1,6 +1,6 @@
 """GRADweight · finops — AI FinOps, lauffähig.
 
-Ein deterministischer, null-Netz-, null-Abhängigkeits-Kern aus sechs
+Ein deterministischer, null-Netz-, null-Abhängigkeits-Kern aus sieben
 Bausteinen:
 
   pricing    — Token-Kosten, gestufte Preise, lokale TCO, Aggregation
@@ -12,6 +12,8 @@ Bausteinen:
   showback   — Kostenzuordnung pro Scope, chargeback-Split
   forecast   — Pace / Burn-down (Tempo, projiziertes Monatende)
   ingest     — FOCUS-Parser (Rechnungs-Import in Meter-Vokabular)
+  export     — Chargeback/Showback als CSV und Markdown (für die
+               Finanzbuchhaltung + Monatsbericht)
 
 Bewusst: jede Rechnung ist prüfbar.  `finops -m bench` läuft in CI
 ohne Netz und gibt `finops-bench.json` aus.  Siehe
@@ -45,8 +47,9 @@ from .ingest import FocusLine, FocusParser, parse_focus
 from .router import ModelRouter, RouteCandidate, RouteDecision
 from .scope import ProviderScope, Scope, Tagging
 from .showback import ShowbackReport, chargeback_split, showback_by_scope
+from .export import chargeback_csv, showback_long_csv, showback_markdown
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     # pricing
@@ -68,5 +71,7 @@ __all__ = [
     "pace", "Burn", "PaceStatus",
     # ingest (FOCUS 1.1/1.2)
     "FocusParser", "parse_focus", "FocusLine",
+    # export (Chargeback/Showback -> CSV/Markdown)
+    "chargeback_csv", "showback_long_csv", "showback_markdown",
     "__version__",
 ]

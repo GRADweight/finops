@@ -1,7 +1,7 @@
 {
   "_meta": {
-    "version": "0.2.0",
-    "description": "FinOps-Bench: deterministische Cases, null Netz. Kategorien: pricing, routing, budget, anomaly, forecast, ingest. Jeder Case tragt eine note mit der Begrundung des erwarteten Verhaltens (s. docs/vorgehen.md). Regression via scripts/make-baseline.py.",
+    "version": "0.3.0",
+    "description": "FinOps-Bench: deterministische Cases, null Netz. Kategorien: pricing, routing, budget, anomaly, forecast, ingest, export. Jeder Case tragt eine note mit der Begrundung des erwarteten Verhaltens (s. docs/vorgehen.md). Regression via scripts/make-baseline.py.",
     "conventions": {
       "expect.tol": "Toleranz fuer Float-Vergleich (Standard 1e-6)",
       "pricing.input": "model, input, output, cached, context, reasoning",
@@ -10,6 +10,7 @@
       "anomaly.input": "series (+ optional window)",
       "forecast.input": "total, spent, elapsed_days (+ period_days, + expect.warning/overrun_ratio)",
       "ingest.input": "data (FOCUS-Zeilen), currency (+ optional mismatch/expect_mismatch)",
+      "export.input": "chargeback: total, shares, currency, (fail_loud=true); long/markdown: reports[], currency (+ optional trend/alert pro report)",
       "note": "Begrundung des erwarteten Verhaltens, z. B. 'DSG blockiert Cloud-Modell'"
     }
   },
@@ -208,6 +209,64 @@
         ]
       },
       "expect": {"mismatch": true}
+    },
+
+    {
+      "id": "e-01",
+      "category": "export",
+      "note": "Chargeback-CSV: 100 CHF auf drei Parteien {A:2,B:1,C:1}. Anteile normalisiert (A=50%). Sortiert nach Eingabe-Ordnung (dict-insertion). Waehrungskommentar + Summenzeile. Deterministisch (kein Zeitstempel).",
+      "kind": "chargeback",
+      "input": {"total": 100.0, "shares": {"A": 2, "B": 1, "C": 1}, "currency": "CHF"},
+      "expect": {"csv": "# CHF — Chargeback\npartei,anteil,cost\nA,0.50,50.00\nB,0.25,25.00\nC,0.25,25.00\nTotal,1.00,100.00\n"}
+    },
+    {
+      "id": "e-02",
+      "category": "export",
+      "note": "Chargeback-CSV Fail-Loud: 100 CHF auf keine Parteien => ValueError (Geld zu niemandem verteilen ist ein Fehler, kein stilles null).",
+      "kind": "chargeback",
+      "input": {"total": 100.0, "currency": "CHF", "fail_loud": true},
+      "expect": {}
+    },
+    {
+      "id": "e-03",
+      "category": "export",
+      "note": "Showback-lang-CSV: 1 Scope KI-CX mit use_case (OCR<RAG alphabetisch) und model (gpt-4o-mini<qwen3.6:35b). Deterministische Sortierung, Pivoting-faehig (dimension-Spalte).",
+      "kind": "long",
+      "input": {
+        "currency": "CHF",
+        "reports": [
+          {"name": "KI-CX", "total": 123.45,
+           "by_use_case": {"RAG": 80.0, "OCR": 43.45},
+           "by_model": {"gpt-4o-mini": 100.0, "qwen3.6:35b": 23.45}}
+        ]
+      },
+      "expect": {"csv": "# CHF — Showback\nscope,dimension,line,cost\nKI-CX,total,-,123.45\nKI-CX,use_case,OCR,43.45\nKI-CX,use_case,RAG,80.00\nKI-CX,model,gpt-4o-mini,100.00\nKI-CX,model,qwen3.6:35b,23.45\n"}
+    },
+    {
+      "id": "e-04",
+      "category": "export",
+      "note": "Showback-Markdown: 1 Scope KI-HR mit trend=+12% (positives Vorzeichen) und Alert-Text. Monatsbericht-Tabelle mit Trend + Alert-Spalte.",
+      "kind": "markdown",
+      "input": {
+        "currency": "USD",
+        "reports": [
+          {"name": "KI-HR", "total": 480.5, "trend": 0.12, "alert": "ueber Budget"}
+        ]
+      },
+      "expect": {"md": "# Showback — USD\n\n| Scope | Total | Trend | Alert |\n|---|---:|---:|---|\n| KI-HR | 480.50 | +12.0% | ueber Budget |\n"}
+    },
+    {
+      "id": "e-05",
+      "category": "export",
+      "note": "Showback-Markdown Grenzfalle: kein Alert und trend=0 => Alert-Spalte gueltig leergelassen (als em-dash), Trend '0.0%' ohne '+'-Vorzeichen (0.0 ist nicht positiv).",
+      "kind": "markdown",
+      "input": {
+        "currency": "CHF",
+        "reports": [
+          {"name": "KI-DL", "total": 100.0, "trend": 0.0, "alert": ""}
+        ]
+      },
+      "expect": {"md": "# Showback — CHF\n\n| Scope | Total | Trend | Alert |\n|---|---:|---:|---|\n| KI-DL | 100.00 | 0.0% | — |\n"}
     }
   ]
 }

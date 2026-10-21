@@ -17,6 +17,7 @@ import sys
 from . import bench as _bench_mod
 from .anomaly import detect_any
 from .budget import AlertLevel, Budget, BudgetRegistry
+from .export import chargeback_csv, showback_long_csv, showback_markdown
 from .forecast import PaceStatus, pace
 from .ingest import parse_focus
 from .meter import CostMeter
@@ -173,6 +174,16 @@ def cmd_demo(_args):
     print(summary.audit())
     for ln in summary.lines:
         print(f"  {ln.resource_id} -> {ln.as_meter_record()['model']} ({ln.cost:.2f} {ln.currency})")
+
+    # 11. Export — Chargeback (CSV) und Showback (Markdown)
+    print("\n## 11. Export (Finanzbuchhaltung + Monatsbericht, null Netz)")
+    # Chargeback als CSV (fuer die Buchhaltung: Summenzeile, Waehrungskommentar)
+    print("  --- Chargeback-CSV ---")
+    print(chargeback_csv(100.0, {"Team AI-CX": 3, "Team AI-HR": 1,
+                                  "Team AI-DL": 2}, currency="CHF"))
+    # Showback als Markdown (fuer den Monatsbericht)
+    print("  --- Showback-Markdown ---")
+    print(showback_markdown(reports, currency="CHF"))
     return 0
 
 
@@ -186,6 +197,34 @@ def main(argv=None):
         return cmd_bench(rest)
     if cmd == "demo":
         return cmd_demo(rest)
+    if cmd == "export":
+        # Export: Chargeback-Split (total + gewichtete Parteien) als CSV
+        if not rest:
+            print("usage: finops export <total> <Partei:Gewicht> ...")
+            print("beispiel: finops export 100 A:2 B:1 C:1   (als CSV auf stdout)")
+            print("         finops export 100 Team-A:3 Team-B:1 --md --currency CHF")
+            return 1
+        import argparse
+        ap = argparse.ArgumentParser(prog="finops export")
+        ap.add_argument("total", type=float)
+        ap.add_argument("shares", nargs="+", help="Partei:Gewicht, z. B. A:2")
+        ap.add_argument("--currency", default="CHF")
+        ap.add_argument("--md", action="store_true", help="Markdown statt CSV")
+        a = ap.parse_args(rest)
+        shares = {}
+        for s in a.shares:
+            name, _, w = s.partition(":")
+            shares[name] = float(w or 1.0)
+        if a.md:
+            from .showback import ShowbackReport
+            print(showback_markdown(
+                [ShowbackReport(name=n, total=c,
+                                by_use_case={"chargeback": c})
+                 for n, c in chargeback_split(a.total, shares).items()],
+                currency=a.currency))
+        else:
+            print(chargeback_csv(a.total, shares, currency=a.currency))
+        return 0
     if cmd == "forecast":
         import argparse
         ap = argparse.ArgumentParser(prog="finops forecast")
@@ -200,7 +239,7 @@ def main(argv=None):
                  warning_ratio=a.warn, overrun_ratio=a.over)
         print(b.audit())
         return 0 if b.status == PaceStatus.OK else 1
-    print(f"Unbekannter Befehl: {cmd!r}.  Verfügt: bench, demo, forecast")
+    print(f"Unbekannter Befehl: {cmd!r}.  Verfügt: bench, demo, export, forecast")
     return 1
 
 
