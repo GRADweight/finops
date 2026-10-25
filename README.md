@@ -199,3 +199,7 @@ Vollständiger DSG-Kontext in `docs/technik-stack.md`.
 - **Kein Framework-Fetisch** — der Kern hat null externe
   Abhängigkeit.  OpenTelemetry/Langfuse/Cloud-native sind optionale
   Betriebsschichten, nicht Voraussetzungen.
+
+
+---
+> **Pruefen vor Public:** `SICHERHEIT_UND_GRENZEN.md` — Bekannte Fehler, Haftung, Lizenz-Erklaerung (ein Satz je Repo).
