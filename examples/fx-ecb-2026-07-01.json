@@ -1,0 +1,9 @@
+{
+  "base": "EUR",
+  "as_of": "2026-07-01",
+  "source": "https://www.ecb.europa.eu/stats/exchange/eurofxref/shared/pdf/2026/07/20260701.pdf",
+  "rates": {
+    "USD": "1.1383",
+    "CHF": "0.9234"
+  }
+}

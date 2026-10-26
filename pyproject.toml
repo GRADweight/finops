@@ -1,54 +1,113 @@
 [build-system]
-requires = ["setuptools>=77.0"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
 
 [project]
 name = "gradweight-finops"
-description = "GRADweight AI FinOps, lauffähig. Deterministischer Kern: Token-Kosten mit Bucket-Normalisierung (OpenAI-inclusive vs. Anthropic-exclusive), Scope (Framework 2025), Routing (Qualität/Budget/DSG, fail-loud), Budget/Alerts, Anomalie-Erkennung (MAD-Median + Step-Change), Showback/Chargeback. FinOps-Bench mit Regression. Null Netz, null externe Abhängigkeit im Kern."
-version = "0.3.0"
-authors = [{ name = "GRADweight GmbH" }]
+version = "0.4.0"
+description = "LLM-Kosten messen, zuordnen und steuern: Usage-Normalisierung, Preiskatalog mit Quellen, FOCUS-1.2-Import, Anomalien, Budget, Router."
 readme = "README.md"
-requires-python = ">=3.8"
-# **Bewusst KEINE externen Abhängigkeiten im Kern.**
-# Der FinOps-Kern muss auf jedem Server laufen, auch ohne Netz.
-# Für Produktion: OpenTelemetry + Langfuse + Cloud-native Anomaly
-# Detection (s. docs/technik-stack.md).
+requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
+authors = [{ name = "GRADweight GmbH", email = "mail@gradweight.ch" }]
+keywords = ["finops", "llm", "cost", "focus", "showback", "chargeback"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
-    "Intended Audience :: Information Technology",
+    "Intended Audience :: Financial and Insurance Industry",
     "Natural Language :: German",
-    "Natural Language :: English",
     "Operating System :: OS Independent",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
-    "Topic :: Office/Business",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Office/Business :: Financial :: Accounting",
-    "Topic :: Software Development :: Libraries :: Application Modules",
+    "Typing :: Typed",
 ]
+# Kern ohne Laufzeit-Abhängigkeiten. tomli nur unter Python 3.10,
+# weil tomllib erst ab 3.11 in der Standardbibliothek ist.
+dependencies = ["tomli>=2.0; python_version < '3.11'"]
+
+[project.optional-dependencies]
+parquet = ["pyarrow>=17"]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "hypothesis>=6.120",
+    "mypy>=1.15",
+    "ruff>=0.15",
+    "pyarrow>=17",
+    "build>=1.2",
+    "tomli>=2.0",
+]
+
+[project.scripts]
+gradweight-finops = "gradweight_finops.cli:main"
 
 [project.urls]
 Homepage = "https://github.com/GRADweight/finops"
 Source = "https://github.com/GRADweight/finops"
-Documentation = "https://github.com/GRADweight/finops#readme"
+Changelog = "https://github.com/GRADweight/finops/blob/main/CHANGELOG.md"
 
-[project.optional-dependencies]
-dev = [
-    "pytest>=7.0",
+[tool.hatch.build.targets.wheel]
+packages = ["src/gradweight_finops"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/gradweight_finops",
+    "tests",
+    "examples",
+    "scripts",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
 ]
 
-[tool.setuptools.packages.find]
-include = ["finops*"]
-
-[tool.setuptools.package-data]
-finops = ["bench_data/*.json"]
-
 [tool.pytest.ini_options]
-testpaths = ["tests"]
-addopts = "-v --tb=short"
+testpaths = ["tests", "README.md", "docs"]
+addopts = "--strict-markers --doctest-glob=*.md -p no:cacheprovider"
+xfail_strict = true
+
+[tool.coverage.run]
+source = ["gradweight_finops"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@overload"]
+
+[tool.mypy]
+strict = true
+python_version = "3.10"
+files = ["src/gradweight_finops"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W", "F", "I", "B", "UP", "SIM", "C4", "RUF", "PT", "RET", "PIE",
+    "N", "PL", "PERF", "DTZ", "T20", "S",
+]
+ignore = [
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR2004",
+    "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "PLC0415", "PLR2004", "S311", "PT018"]
+"scripts/**" = ["T20"]
+"src/gradweight_finops/cli.py" = ["T20"]
+"examples/**" = ["T20"]

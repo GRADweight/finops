@@ -1,156 +1,356 @@
-"""finops/tests/test_pricing.py — Token-Kostenrechnung.
+"""Preiskatalog, Kostenrechnung, Gültigkeitsperioden, Overrides, Altersprüfung."""
 
-Prüft die beiden häufigsten MESSFEHLER aus der Praxis:
-  - Doppelzählung gecachter Token (inclusive vs. exclusive Buckets)
-  - gestufte Preise pro Kontextlänge
-"""
+from __future__ import annotations
 
-import math
+import json
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
 
-from finops.pricing import (
-    DEFAULT_PRICES,
-    LocalTCOInputs,
-    Price,
+import pytest
+
+from conftest import synthetic_price
+from fixtures.provider_usage import ANTHROPIC_CACHE_TTL, OPENAI_RESPONSES_CACHE_WRITE
+from gradweight_finops import (
+    MissingRateError,
+    ModelPrice,
     PriceCatalog,
-    UsageTier,
+    Rates,
+    UnknownModelError,
+    Usage,
+    UsageFormat,
+    normalize_usage,
 )
-from finops.meter import CostMeter, normalize_usage
-from finops.scope import Scope
 
 
-def approx(a, b, tol=1e-9):
-    assert abs(a - b) <= tol, f"{a} ≠ {b} (tol={tol})"
+def u(**kw: int) -> Usage:
+    return Usage(format=UsageFormat.OPENAI_CHAT, input_uncached=kw.pop("inp", 0), **kw)
 
 
-def test_gpt_4o_mini_basispreis():
-    p = DEFAULT_PRICES["gpt-4o-mini"]
-    # 1M input @ 0.15 + 1M output @ 0.60 = 0.75
-    approx(p.cost(1_000_000, 1_000_000), 0.75)
+def test_default_catalog_integrity() -> None:
+    cat = PriceCatalog.default()
+    assert len(cat) >= 1
+    for e in cat.entries:
+        assert e.source.startswith("https://")
+        assert e.retrieved <= date(2026, 10, 26)
+        assert e.currency == "USD"
+        assert e.standard.input >= 0 and e.standard.output > 0
 
 
-def test_cached_wird_abgezogen_nicht_addiert():
-    # OpenAI-Schema: prompt_tokens zählt gecachte Token mit.
-    # 1M input, davon 300k cached (30% bei gpt-4o) -> 700k zum
-    # Basispreis, 300k zum Cache-Preis.
-    p = DEFAULT_PRICES["gpt-4o"]
-    cost = p.cost(1_000_000, 0, cached_input_tokens=300_000)
-    expected = (700_000 / 1e6 * 2.50) + (300_000 / 1e6 * 1.25)
-    approx(cost, expected, tol=1e-9)
-    # Gegen-Prüfung: naive Addition wäre überhöht
-    naive = (1_000_000 / 1e6 * 2.50) + (300_000 / 1e6 * 1.25)
-    assert cost < naive
+def test_gpt_61_sol_cost_from_catalog() -> None:
+    price = PriceCatalog.default().lookup("gpt-6.1-sol", on=date(2026, 10, 26))
+    usage = normalize_usage(OPENAI_RESPONSES_CACHE_WRITE)
+    b = price.cost(usage)
+    # 1000*2.00 + 4000*0.10 + 3000*2.50 + 4000*5.00 = 2000+400+7500+20000 = 29900 / 1e6
+    assert b.total.amount == Decimal("0.0299")
+    assert [ln.bucket for ln in b.lines] == [
+        "input",
+        "cache_read",
+        "cache_write_12h",
+        "cache_write_30m",
+    ]
+    d = b.as_dict()
+    assert d["price_source"].startswith("https://") and d["total"] == "0.0299"
 
 
-def test_tiered_pricing_unter_grenze():
-    p = DEFAULT_PRICES["claude-3.5-sonnet"]
-    cost_low = p.cost(1000, 1000, context_tokens=100_000)
-    approx(cost_low, 0.003 + 0.015, tol=1e-9)
+def test_gemini_promo_periods() -> None:
+    cat = PriceCatalog.default()
+    before = cat.lookup("gemini-4-argon", on=date(2026, 11, 30))
+    after = cat.lookup("gemini-4-argon", on=date(2026, 12, 1))
+    assert after.standard.input == 2 * before.standard.input
+    assert before.batch is not None and before.batch.input == before.standard.input / 2
 
 
-def test_tiered_pricing_ueber_grenze():
-    p = DEFAULT_PRICES["claude-3.5-sonnet"]
-    cost_high = p.cost(1000, 1000, context_tokens=200_000)
-    # Kasten 2: input 6, output 30 -> 0.006 + 0.030 = 0.036
-    approx(cost_high, 0.036, tol=1e-9)
-    # Vergleich mit unter-grenze: 0.018 (Kasten 1, input 3 / output 15).
-    #  Kontextlänge über 128k kostet Faktor 2 — ein klarer Streitpunkt.
-    cost_low = p.cost(1000, 1000, context_tokens=100_000)
-    approx(cost_low, 0.018, tol=1e-9)
-    assert cost_high > cost_low * 1.5
+def test_reasoning_billed_as_output_unless_priced() -> None:
+    p = synthetic_price("m", input="1", output="4")
+    assert p.cost(u(reasoning=1_000_000)).total.amount == Decimal(4)
+    q = synthetic_price("m", input="1", output="4", reasoning="6")
+    assert q.cost(u(reasoning=1_000_000)).total.amount == Decimal(6)
 
 
-def test_lokales_modell_hat_zero_apicost():
-    p = DEFAULT_PRICES["qwen3.6:35b"]
-    assert p.local is True
-    approx(p.cost(1_000_000, 1_000_000), 0.0, tol=1e-12)
+def test_missing_rates_fail_loudly() -> None:
+    p = synthetic_price("m", cache_read=None)
+    with pytest.raises(MissingRateError, match="cache_read"):
+        p.cost(u(inp=1, cache_read=5))
+    with pytest.raises(MissingRateError, match="cache_write_unbekannt"):
+        p.cost(u(inp=1, cache_write=5))
+    with pytest.raises(MissingRateError, match="Batch"):
+        p.cost(u(inp=1), batch=True)
+    with pytest.raises(MissingRateError, match="web_search_requests"):
+        p.cost(
+            Usage(
+                format=UsageFormat.ANTHROPIC,
+                input_uncached=1,
+                request_units={"web_search_requests": 1},
+            )
+        )
+    with pytest.raises(MissingRateError, match="Audio"):
+        p.cost(u(inp=10, audio_input=5))
+    q = synthetic_price("m", cache_write={"5m": "1.25"})
+    with pytest.raises(MissingRateError, match="cache_write_1h"):
+        q.cost(normalize_usage(ANTHROPIC_CACHE_TTL))
 
 
-def test_local_tco_rechner():
-    t = LocalTCOInputs(gpu_hours=720, gpu_count=1, gpu_hour_cost=0.5,
-                       host_cost=100, operator_cost=50)
-    approx(t.monthly_cost(), 510.0, tol=1e-9)
-    approx(t.per_inference_cost(50_000), 510.0 / 50_000, tol=1e-9)
-    # 0 Inferenzen -> kein Crasch
-    approx(t.per_inference_cost(0), 0.0, tol=1e-12)
+def test_cache_write_single_ttl_used_without_default() -> None:
+    p = synthetic_price("m", cache_write={"5m": "2.00"})
+    assert p.cost(u(cache_write=1_000_000)).total.amount == Decimal(2)
 
 
-def test_normalize_usage_inclusive_openai():
-    # OpenAI-Schema: input_tokens ist inclusive, cached wird abgezogen.
-    n = normalize_usage({"input_tokens": 1000, "output_tokens": 200,
-                          "cached_tokens": 300})
-    assert n["input_tokens"] == 700   # 1000 - 300
-    assert n["output_tokens"] == 200
-    assert n["cached_tokens"] == 300
+def test_per_request_and_batch_rates() -> None:
+    p = ModelPrice(
+        provider="t",
+        model="m",
+        currency="USD",
+        standard=Rates(
+            input=Decimal(1),
+            output=Decimal(2),
+            per_request={"web_search_requests": Decimal("0.01")},
+        ),
+        batch=Rates(input=Decimal("0.5"), output=Decimal(1)),
+        source="https://example.invalid",
+        retrieved=date(2026, 1, 1),
+    )
+    usage = Usage(
+        format=UsageFormat.ANTHROPIC,
+        input_uncached=1_000_000,
+        request_units={"web_search_requests": 3},
+    )
+    assert p.cost(usage).total.amount == Decimal("1.03")
+    assert (
+        p.cost(Usage(format=UsageFormat.OPENAI_CHAT, input_uncached=1_000_000), batch=True).tier
+        == "batch"
+    )
 
 
-def test_normalize_usage_exclusive_input_non_cached():
-    # Anthropic-Konvention: Aufrufer übergibt input_non_cached direkt.
-    # Keine Subtraktion: 700 bleibt 700.
-    n = normalize_usage({"input_non_cached": 700, "output_tokens": 200,
-                          "cached_tokens": 300})
-    assert n["input_tokens"] == 700   # kein Abzug
-    assert n["output_tokens"] == 200
-    assert n["cached_tokens"] == 300
+def test_decimal_exactness_at_scale() -> None:
+    p = synthetic_price("m", input="0.075", output="0.30")
+    b = p.cost(u(inp=123_456_789, output=987_654_321))
+    assert (
+        b.total.amount
+        == Decimal("123456789") * Decimal("0.075") / 1_000_000
+        + Decimal("987654321") * Decimal("0.30") / 1_000_000
+    )
 
 
-def test_normalize_usage_kein_cache_key_erkenn_t_input_non_cached():
-    # input_non_cached darf NICHT als Cache-Key erkannt werden
-    from finops.meter import _cache_key
-    usage = {"input_non_cached": 700, "output_tokens": 200}
-    assert _cache_key(usage) is None
+def test_lookup_errors_and_aliases() -> None:
+    cat = PriceCatalog(
+        [
+            synthetic_price("m", aliases=("m-2026-10-01",), valid_until=date(2026, 12, 31)),
+            synthetic_price("m", provider="other"),
+        ]
+    )
+    with pytest.raises(UnknownModelError, match="mehreren Anbietern"):
+        cat.lookup("m", on=date(2026, 10, 1))
+    assert cat.lookup("m-2026-10-01", on=date(2026, 10, 1)).provider == "test"
+    with pytest.raises(UnknownModelError, match="gültiger Preis"):
+        cat.lookup("m", on=date(2027, 1, 1), provider="test")
+    with pytest.raises(UnknownModelError, match="Kein Preis"):
+        cat.lookup("gibt-es-nicht", on=date(2026, 1, 1))
+    assert "Kein Preis" in str(UnknownModelError("Kein Preis"))
 
 
-def test_catalog_lehrt_doppelte_preise():
-    cat = PriceCatalog.empty()
-    cat.add(Price("m", 1.0, 1.0))
-    try:
-        cat.add(Price("m", 2.0, 2.0))
-        assert False, "Doppelter Preis sollte fehlschlagen"
-    except ValueError:
-        pass
+def test_overlapping_periods_rejected() -> None:
+    with pytest.raises(ValueError, match="Überlappende"):
+        PriceCatalog(
+            [
+                synthetic_price("m", valid_until=date(2026, 6, 30)),
+                synthetic_price("m", valid_from=date(2026, 6, 30)),
+            ]
+        )
 
 
-def test_catalog_neuer_preis_ok():
-    cat = PriceCatalog.empty()
-    cat.add(Price("m-a", 1.0, 1.0))
-    cat.add(Price("m-b", 2.0, 2.0))
-    assert cat.has("m-a") and cat.has("m-b")
-    assert len(cat.prices) == 2
+def test_overrides_replace_all_periods() -> None:
+    base = PriceCatalog.default()
+    override = [synthetic_price("gemini-4-argon", provider="google", input="9.99")]
+    cat = base.with_overrides(override)
+    assert cat.lookup("gemini-4-argon", on=date(2027, 5, 1)).standard.input == Decimal("9.99")
+    assert len(cat) == len(base) - 1
+    assert len(base.with_overrides(PriceCatalog(override))) == len(cat)
 
 
-def test_reasoning_token_kommt_dazu():
-    p = DEFAULT_PRICES["o3"]
-    cost_no = p.cost(1000, 1000, reasoning_tokens=0)
-    cost_yes = p.cost(1000, 1000, reasoning_tokens=500)
-    assert cost_yes > cost_no
-    # reasoning tokens sind 10 USD/1M (bei o3)
-    approx(cost_yes - cost_no, 500 / 1e6 * 10.0, tol=1e-12)
+def test_stale_entries() -> None:
+    cat = PriceCatalog.default()
+    assert cat.stale_entries(date(2026, 10, 26), 90) == []
+    assert len(cat.stale_entries(date(2027, 3, 1), 90)) == len(cat)
+    with pytest.raises(ValueError, match="max_age_days"):
+        cat.stale_entries(date(2026, 1, 1), -1)
 
 
-def test_aggregation_unit_economics():
-    from finops.pricing import CostAggregation
-    a = CostAggregation()
-    p = DEFAULT_PRICES["gpt-4o-mini"]
-    a.add("gpt-4o-mini", p, input_tokens=1000, output_tokens=500)
-    a.add("gpt-4o-mini", p, input_tokens=1000, output_tokens=500)
-    ue = a.unit_economics()
-    assert a.call_count == 2
-    assert ue["unit_cost_per_call"] > 0
-    assert abs(ue["unit_cost_per_1k"] - ue["unit_cost_per_call"] * 1000) < 1e-9
+def test_load_toml_and_json(tmp_path: Path) -> None:
+    entry = {
+        "provider": "acme",
+        "model": "acme-1",
+        "currency": "CHF",
+        "source": "https://example.invalid/preise",
+        "retrieved": "2026-10-01",
+        "standard": {"input": "1.00", "output": "2.00", "cache_write": {"5m": "1.25"}},
+        "default_cache_ttl": "5m",
+        "aliases": ["acme-1-latest"],
+    }
+    js = tmp_path / "p.json"
+    js.write_text(json.dumps({"price": [entry]}))
+    cat = PriceCatalog.from_file(js)
+    assert cat.lookup("acme-1-latest", on=date(2026, 1, 1)).currency == "CHF"
+    toml = tmp_path / "p.toml"
+    toml.write_text(
+        '[[price]]\nprovider="acme"\nmodel="acme-2"\ncurrency="EUR"\nsource="https://x.invalid"\n'
+        'retrieved=2026-10-01\n[price.standard]\ninput=1.5\noutput="3"\n'
+    )
+    assert PriceCatalog.from_file(toml).lookup(
+        "acme-2", on=date(2026, 1, 1)
+    ).standard.input == Decimal("1.5")
+    with pytest.raises(ValueError, match="Katalogformat"):
+        PriceCatalog.from_file(tmp_path / "p.yaml")
 
 
-def test_catch_double_count_via_meter():
-    """Ein inclusive-usage, der naiv addiert wird, würde den
-    Cache-Teil doppelt zählen.  Der Meter macht es korrekt.
+@pytest.mark.parametrize(
+    ("patch", "message"),
+    [
+        ({"price": "x"}, "Liste"),
+        ({"price": [{"provider": "a"}]}, "Pflichtfeld"),
+        (
+            {
+                "price": [
+                    {
+                        "provider": "a",
+                        "model": "b",
+                        "currency": "USD",
+                        "source": "s",
+                        "retrieved": "2026-01-01",
+                        "standard": {"input": 1},
+                    }
+                ]
+            },
+            "output",
+        ),
+        (
+            {
+                "price": [
+                    {
+                        "provider": "a",
+                        "model": "b",
+                        "currency": "USD",
+                        "source": "s",
+                        "retrieved": "2026-01-01",
+                        "standard": {"input": 1, "output": 1, "x": 1},
+                    }
+                ]
+            },
+            "unbekannte",
+        ),
+        (
+            {
+                "price": [
+                    {
+                        "provider": "a",
+                        "model": "b",
+                        "currency": "USD",
+                        "source": "s",
+                        "foo": 1,
+                        "retrieved": "2026-01-01",
+                        "standard": {"input": 1, "output": 1},
+                    }
+                ]
+            },
+            "unbekannte",
+        ),
+        (
+            {
+                "price": [
+                    {
+                        "provider": "a",
+                        "model": "b",
+                        "currency": "USD",
+                        "source": "s",
+                        "retrieved": "kein-datum",
+                        "standard": {"input": 1, "output": 1},
+                    }
+                ]
+            },
+            "ISO-Datum",
+        ),
+        (
+            {
+                "price": [
+                    {
+                        "provider": "a",
+                        "model": "b",
+                        "currency": "USD",
+                        "source": "s",
+                        "retrieved": 5,
+                        "standard": {"input": 1, "output": 1},
+                    }
+                ]
+            },
+            "Datum erwartet",
+        ),
+        (
+            {
+                "price": [
+                    {
+                        "provider": "a",
+                        "model": "b",
+                        "currency": "USD",
+                        "source": "s",
+                        "aliases": "x",
+                        "retrieved": "2026-01-01",
+                        "standard": {"input": 1, "output": 1},
+                    }
+                ]
+            },
+            "aliases",
+        ),
+        (
+            {
+                "price": [
+                    {
+                        "provider": "a",
+                        "model": "b",
+                        "currency": "USD",
+                        "source": "s",
+                        "retrieved": "2026-01-01",
+                        "standard": {"input": -1, "output": 1},
+                    }
+                ]
+            },
+            "negativ",
+        ),
+        (
+            {
+                "price": [
+                    {
+                        "provider": "a",
+                        "model": "b",
+                        "currency": "USD",
+                        "source": "s",
+                        "retrieved": "2026-01-01",
+                        "standard": {"input": 1, "output": 1, "cache_write": 3},
+                    }
+                ]
+            },
+            "Tabelle",
+        ),
+    ],
+)
+def test_catalog_validation(patch: dict[str, object], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        PriceCatalog.from_mapping(patch)
 
-    gpt-4o (USD): 700k non-cached @ 2.50 + 300k cached @ 1.25
-    = 1.75 + 0.375 = 2.125 USD.
-    """
-    meter = CostMeter()
-    rec = meter.record_call("gpt-4o", {"input_tokens": 1_000_000,
-                                        "output_tokens": 0,
-                                        "cached_tokens": 300_000},
-                            currency="USD")
-    approx(rec.cost, 2.125, tol=1e-6)
-    # Naiv wäre: 1M * 2.50 + 300k * 1.25 = 2.875 (doppelte Cache-Kosten)
-    assert rec.cost < 2.875
+
+def test_model_price_validation() -> None:
+    with pytest.raises(ValueError, match="Quelle"):
+        ModelPrice(
+            provider="a",
+            model="b",
+            currency="USD",
+            standard=Rates(input=Decimal(1), output=Decimal(1)),
+            source=" ",
+            retrieved=date(2026, 1, 1),
+        )
+    with pytest.raises(ValueError, match="valid_from"):
+        synthetic_price("m", valid_from=date(2026, 2, 1), valid_until=date(2026, 1, 1))
+    with pytest.raises(ValueError, match="default_cache_ttl"):
+        synthetic_price("m", default_cache_ttl="1h")
+    with pytest.raises(ValueError, match="leer"):
+        synthetic_price("")
+    assert synthetic_price("m", valid_from=date(2026, 2, 1)).valid_on(date(2026, 1, 1)) is False

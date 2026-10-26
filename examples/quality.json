@@ -1,0 +1,18 @@
+{
+  "_hinweis": "Erfundene Beispielwerte. Echte Werte stammen aus eigener Evaluation.",
+  "min_quality": {
+    "zusammenfassung": 0.85,
+    "support-antwort": 0.9
+  },
+  "quality": {
+    "zusammenfassung": {
+      "gpt-6-astra": 0.93,
+      "gpt-6.1-sol": 0.9,
+      "gpt-6-luna": 0.79
+    },
+    "support-antwort": {
+      "gpt-6.1-sol": 0.92,
+      "gpt-6-luna": 0.84
+    }
+  }
+}
