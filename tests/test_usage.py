@@ -280,6 +280,7 @@ def test_usage_dataclass_validation() -> None:
             cache_write=2,
             cache_write_by_ttl={"5m": 1},
         )
+    assert Usage(format=UsageFormat.OLLAMA, input_uncached=1, output=2, reasoning=3).total == 6
     d = Usage(format=UsageFormat.OLLAMA, input_uncached=1, output=2).to_dict()
     assert d["format"] == "ollama" and d["total_input"] == 1 and d["total_output"] == 2
 

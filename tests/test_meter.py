@@ -127,6 +127,16 @@ def test_daily_series_fills_gaps_and_uses_costs(test_catalog: PriceCatalog) -> N
         (date(2026, 10, 22), Decimal("1.00")),
     ]
     assert CostMeter(test_catalog).daily_costs() == []
+    padded = meter.daily_costs(start=date(2026, 10, 18), end=date(2026, 10, 23))
+    assert [d.day for d, _ in padded] == [18, 19, 20, 21, 22, 23]
+    assert sum(v for _, v in padded) == Decimal("5.00")
+    assert meter.daily_costs(start=date(2026, 10, 21)) == [
+        (date(2026, 10, 21), Decimal(0)),
+        (date(2026, 10, 22), Decimal("1.00")),
+    ]
+    assert len(CostMeter(test_catalog).daily_costs(date(2026, 1, 1), date(2026, 1, 3))) == 3
+    with pytest.raises(ValueError, match="vor start"):
+        meter.daily_costs(start=date(2026, 10, 23), end=date(2026, 10, 1))
 
 
 def test_timestamp_rules_and_prefix(test_catalog: PriceCatalog) -> None:

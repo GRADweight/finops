@@ -155,8 +155,15 @@ def test_row_level_rules() -> None:
 def test_empty_and_ragged_files() -> None:
     with pytest.raises(FocusValidationError, match="leer"):
         read_focus_csv(io.StringIO(""))
+    header, rows = sample_rows()
+    ragged = to_csv(header, rows).getvalue() + "1,2,3\n"
     with pytest.raises(FocusValidationError, match="Zellen"):
-        read_focus_csv(io.StringIO("BilledCost,ChargeCategory\n1\n"))
+        read_focus_csv(io.StringIO(ragged))
+    lenient = read_focus_csv(io.StringIO(ragged), strict=False)
+    assert len(lenient.rows) == 8
+    assert [v.rule for v in lenient.errors] == ["row_length"]
+    empty = read_focus_csv(SAMPLE).summarize(charge_categories=["Adjustment"])
+    assert empty.total == empty.total.zero("XXX") and empty.rows == 0
     header, rows = sample_rows()
     buf = to_csv(header, rows)
     text = buf.getvalue() + "\n\n"
@@ -222,3 +229,17 @@ def test_parquet_cell_conversion() -> None:
     assert _parquet_cell(date(2026, 1, 2)) == "2026-01-02"
     assert _parquet_cell({"a": 1}) == '{"a": 1}'
     assert _parquet_cell("x") == "x"
+
+
+def test_newer_focus_versions_are_reported_not_silently_accepted() -> None:
+    # FOCUS 1.3 ergänzt HostProviderName, 1.4 entfernt ProviderName (siehe README, Grenzen).
+    header, rows = sample_rows()
+    for r in rows:
+        r["HostProviderName"] = "ExampleCloud"
+    v13 = read_focus_csv(to_csv([*header, "HostProviderName"], rows), strict=False)
+    assert {v.rule for v in v13.errors} == {"custom_column_prefix"}
+    header, rows = sample_rows()
+    for r in rows:
+        r.pop("ProviderName")
+    v14 = read_focus_csv(to_csv([h for h in header if h != "ProviderName"], rows), strict=False)
+    assert {(v.rule, v.column) for v in v14.errors} == {("missing_column", "ProviderName")}

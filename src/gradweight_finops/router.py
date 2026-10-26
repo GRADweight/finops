@@ -12,7 +12,9 @@ positiv ausfallen. Fehlende Angaben gelten als Ablehnung:
 6. Preis im Katalog vorhanden; geschätzte Kosten <= Kostenobergrenze.
 
 Unter den zulässigen Modellen gewinnt das günstigste. Jede Entscheidung
-enthält die Begründung für jeden Kandidaten.
+enthält die Begründung für jeden Kandidaten. Die Kostenschätzung rechnet
+`input_tokens` zum Input-Preis und `expected_output_tokens` zum Output-Preis,
+ohne Cache-Effekte.
 """
 
 from __future__ import annotations

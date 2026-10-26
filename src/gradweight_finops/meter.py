@@ -187,20 +187,33 @@ class CostMeter:
         )
         return covered / total
 
-    def daily_costs(self) -> list[tuple[date, Decimal]]:
-        """Tageskosten (UTC) in Berichtswährung, lückenlos vom ersten bis letzten Tag."""
-        return daily_series(self._records)
+    def daily_costs(
+        self, start: date | None = None, end: date | None = None
+    ) -> list[tuple[date, Decimal]]:
+        """Tageskosten (UTC) in Berichtswährung, lückenlos.
+
+        Ohne `start`/`end` vom ersten bis zum letzten Tag mit Aufrufen; mit
+        `start`/`end` genau dieser Zeitraum (Tage ohne Aufrufe = 0), passend
+        für `forecast_period`.
+        """
+        return daily_series(self._records, start=start, end=end)
 
 
-def daily_series(records: Iterable[CallRecord]) -> list[tuple[date, Decimal]]:
+def daily_series(
+    records: Iterable[CallRecord], *, start: date | None = None, end: date | None = None
+) -> list[tuple[date, Decimal]]:
     """Summiert Kosten pro Kalendertag (UTC); fehlende Tage zählen als 0."""
     sums: dict[date, Decimal] = {}
     for rec in records:
         day = rec.timestamp.date()
-        sums[day] = sums.get(day, Decimal(0)) + rec.reporting.amount
-    if not sums:
+        if (start is None or day >= start) and (end is None or day <= end):
+            sums[day] = sums.get(day, Decimal(0)) + rec.reporting.amount
+    if not sums and (start is None or end is None):
         return []
-    first, last = min(sums), max(sums)
+    first = start if start is not None else min(sums)
+    last = end if end is not None else max(sums)
+    if last < first:
+        raise ValueError("end liegt vor start")
     days = (last - first).days
     return [
         (first + timedelta(days=i), sums.get(first + timedelta(days=i), Decimal(0)))

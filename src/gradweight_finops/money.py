@@ -121,10 +121,6 @@ class Money:
     def __neg__(self) -> Money:
         return Money(-self.amount, self.currency)
 
-    def scale(self, factor: Decimal) -> Money:
-        with localcontext(_CTX):
-            return Money(self.amount * factor, self.currency)
-
     def rounded(self, step: Decimal = CENT) -> Money:
         return Money(round_money(self.amount, step), self.currency)
 

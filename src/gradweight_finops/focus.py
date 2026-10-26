@@ -188,7 +188,8 @@ class FocusDataset:
                     f"Mehrere BillingCurrency-Werte {sorted(currencies)}: "
                     "currency und fx angeben, um in eine Berichtswährung umzurechnen"
                 )
-            target = next(iter(currencies), "USD")
+            # ISO 4217 «XXX»: keine Währung (leere Auswahl).
+            target = next(iter(currencies), "XXX")
         groups: dict[tuple[str, ...], Money] = {}
         total = Money.zero(target)
         for r in rows:
@@ -376,11 +377,16 @@ def _check_row(raw: Mapping[str, str | None], line: int) -> tuple[list[Violation
 
 
 def _build(
-    columns: Sequence[str], records: Iterator[tuple[int, Mapping[str, str | None]]], strict: bool
+    columns: Sequence[str],
+    records: Iterator[tuple[int, Mapping[str, str | None] | Violation]],
+    strict: bool,
 ) -> FocusDataset:
     violations = _check_header(columns)
     rows: list[FocusRow] = []
     for line, raw in records:
+        if isinstance(raw, Violation):  # Zeile nicht lesbar (z. B. falsche Zellenzahl)
+            violations.append(raw)
+            continue
         found, row = _check_row(raw, line)
         violations.extend(found)
         if row is not None:
@@ -412,15 +418,15 @@ def _read_csv_handle(handle: Any, strict: bool) -> FocusDataset:
         raise FocusValidationError([Violation("empty_file", "Datei ist leer")]) from None
     columns = [h.strip() for h in header]
 
-    def records() -> Iterator[tuple[int, Mapping[str, str | None]]]:
+    def records() -> Iterator[tuple[int, Mapping[str, str | None] | Violation]]:
         for cells in reader:
             line = reader.line_num
             if not any(c.strip() for c in cells):
                 continue
             if len(cells) != len(columns):
-                raise FocusValidationError(
-                    [Violation("row_length", f"{len(cells)} statt {len(columns)} Zellen", line)]
-                )
+                msg = f"{len(cells)} statt {len(columns)} Zellen"
+                yield line, Violation("row_length", msg, line)
+                continue
             yield (
                 line,
                 {
@@ -472,7 +478,7 @@ def read_focus_parquet(path: str | Path, *, strict: bool = True) -> FocusDataset
     columns = [str(c) for c in table.column_names]
     data = table.to_pylist()
 
-    def records() -> Iterator[tuple[int, Mapping[str, str | None]]]:
+    def records() -> Iterator[tuple[int, Mapping[str, str | None] | Violation]]:
         for i, row in enumerate(data):
             yield i + 2, {col: _parquet_cell(row[col]) for col in columns}
 

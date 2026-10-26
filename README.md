@@ -17,8 +17,8 @@ are English.
 
 ## Worum es geht
 
-Die Rechnung eines LLM-Anbieters kommt Wochen nach den Aufrufen und ohne Bezug
-zu Teams oder Anwendungen. Wer Kosten pro Aufruf misst, stösst auf drei
+Die Rechnung eines LLM-Anbieters kommt am Ende der Periode, aggregiert und
+ohne Bezug zu Teams oder Anwendungen. Wer Kosten pro Aufruf misst, stösst auf drei
 Fehlerquellen:
 
 1. **Token-Buckets.** Anbieter zählen gecachte Token unterschiedlich: bei OpenAI
@@ -383,7 +383,9 @@ Gewählt: gemini-3.8-flash (günstigstes zulässiges Modell)
 
 ```
 
-`ResidencyPolicy.example()` ist eine Beispielpolitik (vertraulich: CH oder EU,
+Die Qualitätswerte im Beispiel sind erfunden; in der Praxis stammen sie aus
+einer eigenen Evaluation je Aufgabe. `ResidencyPolicy.example()` ist eine
+Beispielpolitik (vertraulich: CH oder EU,
 streng vertraulich: nur CH), keine Rechtsberatung; welche Daten wohin dürfen,
 entscheidet das Unternehmen, etwa im Rahmen des revDSG und der
 Auftragsbearbeitungsverträge.
@@ -434,10 +436,10 @@ mit `scripts/make_baseline.py` neu geschrieben wird.
 
 ## Grenzen
 
-- **Preise:** nur die oben gelisteten Listenpreise, ohne Rabatte, Langkontext-
-  Tarife, Regional-Aufschläge, Audio- und Bildtarife (Audio-Token führen zu
-  einem Fehler) und ohne Speicherkosten für Kontext-Caches. Keine automatische
-  Aktualisierung.
+- **Preise:** nur die oben gelisteten Listenpreise, ohne Rabatte, Tarife für
+  lange Kontexte, Regional-Aufschläge, Audio- und Bildtarife (Audio-Token
+  führen zu einem Fehler) und ohne Speicherkosten für Kontext-Caches. Keine
+  automatische Aktualisierung.
 - **Usage:** Die Behandlung von Gemini `toolUsePromptTokenCount` als normale
   Eingabe und von OpenAI `cache_write_tokens` im Chat-Format als Teil von
   `prompt_tokens` ist aus den Feldbeschreibungen abgeleitet, nicht aus einer
@@ -445,8 +447,9 @@ mit `scripts/make_baseline.py` neu geschrieben wird.
   nicht abgerechnet (Fehler im strikten Modus).
 - **FOCUS:** geprüft wird gegen 1.2. Version 1.3 ergänzt Pflichtspalten
   (`HostProviderName`, `ServiceProviderName`), 1.4 entfernt `ProviderName`
-  und `PublisherName`; beide sind nicht unterstützt. Bedingte Regeln, die
-  Kontext über die Datei hinaus brauchen, werden nicht geprüft.
+  und `PublisherName`; Dateien nach 1.3 oder 1.4 melden die abweichenden
+  Spalten als Verstoss. Regeln, die Kontext ausserhalb der Datei brauchen
+  (z. B. Abgleich mit der Rechnung), werden nicht geprüft.
 - **Statistik:** Anomalien und Prognosen sind einfache, erklärbare Verfahren
   ohne Unsicherheitsband; sie ersetzen keine Prüfung durch Menschen.
 - **Router und Sparanalyse** entscheiden nur mit den Angaben, die man ihnen
