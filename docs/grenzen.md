@@ -58,7 +58,7 @@ finops ist DSG-konform im Sinne von: es kann lokal laufen, es
 speichert keine PII, es exportiert keine Prompt-Inhalte.  Aber:
 
 - **finops ist kein DSG-System.**  DSG-Anforderung (AVV,
-  Datenfluss, Register) liegt in `governance`/`internal-kb`.
+  Datenfluss, Register) liegt ausserhalb dieses Pakets.
 - **finops kann DSG-Sensitivität *erkennen* (via `sensitivity`-Tag),
   aber nicht *durchsetzen*.  Durchsetzung liegt im Gateway, nicht im
   Meter.**

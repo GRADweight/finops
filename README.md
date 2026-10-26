@@ -16,14 +16,6 @@ null Netz, null externe Abhängigkeit im Kern.
 > er auf der Rechnung steht. Jede Aussage ist ein Bauteil, eine Norm oder
 > ein Test.
 
-Das ist GRADweight · **finops**. Eine vierte Service-Linie neben
-[GRADtrain](https://github.com/GRADweight/training),
-[GRADmap](https://github.com/GRADweight/governance) und
-[GRADbuild](https://github.com/GRADweight/engineering): wo die anderen
-drei *können*, *rahmen* und *laufen* betreffen, misst diese *was es
-kostet* — und zwingt damit die anderen drei, ihre Entscheidungen in
-Geld und Token zu begründen.
-
 ---
 
 ## Warum KI-Kosten anders sind (und wo das Vorgehen ansetzt)
@@ -175,12 +167,10 @@ Vollständiger DSG-Kontext in `docs/technik-stack.md`.
 | [`docs/finops-framework-ai.md`](docs/finops-framework-ai.md) | FinOps Framework 2025 + Scope + FinOps-for-AI (Fundament) |
 | [`docs/technik-stack.md`](docs/technik-stack.md) | Was wo läuft, lokaler vs. Cloud-Stack, DSG, Ausstieg |
 | [`docs/kpi.md`](docs/kpi.md) | KPI-Raster: Unit Economics, Showback, Chargeback |
-| [`docs/referenzen.md`](docs/referenzen.md) | Quellen, Normen, andere GRADweight-Repos |
 | [`docs/grenzen.md`](docs/grenzen.md) | Was der Kern NICHT kann — Beweislage |
-| [`AGENTS.md`](AGENTS.md) | Konventionen für Agent- und Teamarbeit |
 | [`examples/demo.py`](examples/demo.py) | Kompletter Showback-Report (erfundene Daten) |
 
-**Kontakt:** [edin@gradweight.ch](mailto:edin@gradweight.ch) ·
+**Kontakt:** [mail@gradweight.ch](mailto:mail@gradweight.ch) ·
 [gradweight.ch](https://gradweight.ch)
 
 ---
@@ -201,5 +191,3 @@ Vollständiger DSG-Kontext in `docs/technik-stack.md`.
   Betriebsschichten, nicht Voraussetzungen.
 
 
----
-> **Pruefen vor Public:** `SICHERHEIT_UND_GRENZEN.md` — Bekannte Fehler, Haftung, Lizenz-Erklaerung (ein Satz je Repo).

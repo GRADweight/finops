@@ -308,7 +308,7 @@ bare-list, `meta+resources`, Currency-Mismatch fail-loud,
 ## Wo finops NICHT anfängt (und was zuerst muss)
 
 1. **Ein KI-Register** — welches Projekt, welches Modell, welcher
-   Owner, welche Daten (s. `governance`/internal-kb).
+   Owner, welche Daten.
 2. **Ein G0-Gate** — welches Budget, welche Schwellen, wer entscheidet
    (s. `governance`).
 3. **Ein Datenfluss** — wie kommen Token-Daten von den LLM-Rechnungen

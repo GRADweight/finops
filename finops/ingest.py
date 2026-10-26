@@ -1,6 +1,6 @@
 """finops.ingest — FOCUS-Parser (FinOps Open Cost, v1.1/1.2).
 
-FOCUS (s. docs/referenzen.md, finops.org) ist der offene Standard
+FOCUS (s. finops.org) ist der offene Standard
 für Cloud-Kostenberichte.  FOCUS-Rechnungen haben eine eigene
 Struktur (nicht `gen_ai.usage`), der Meter muss sie erst in sein
 Vokabular umwandeln.

@@ -7,8 +7,7 @@
 > Bausteine daraus — was `finops` davon hat, was noch fehlt.
 >
 > **Status:** Verifiziert 10/2026.  Quelle: finops.org,
-> data.finops.org, langfuse.com.  S. `docs/referenzen.md` für
-> URLs.
+> data.finops.org, langfuse.com.  Quellen siehe unten.
 
 ---
 
@@ -131,4 +130,4 @@ kein Cloud-native ohne G0-Entscheid).
 - [finops.org/wg/unlocking-ai-business-value-with-finops](https://www.finops.org/wg/unlocking-ai-business-value-with-finops/) — Unlocking AI Value
 - [langfuse.com/resources/engineering/llm-cost-management](https://langfuse.com/resources/engineering/llm-cost-management) — LLM Cost Management
 
-Vollständige Liste in `docs/referenzen.md`.
+Weitere Quellen: finops.org.
