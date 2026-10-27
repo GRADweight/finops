@@ -144,3 +144,49 @@ def test_markdown_lists_assumptions_and_no_sum(test_catalog: PriceCatalog) -> No
     assert report.cacheable_share is None
     f = Finding("Batch", "x", 1, report.total_cost, report.total_cost, "d")
     assert f.savings.amount == 0
+
+
+def test_unpriceable_calls_become_notes_not_failures() -> None:
+    # Früher: ein MissingRateError bei einem Aufruf brach den ganzen Bericht ab.
+    cat = PriceCatalog.default()
+    meter = CostMeter(cat, reporting_currency="USD")
+    ok = {"input_tokens": 1_000_000, "output_tokens": 0, "cache_read_input_tokens": 0}
+    with_cache = {"input_tokens": 1000, "output_tokens": 0, "cache_read_input_tokens": 5000}
+    meter.record("claude-opus-5-5", ok, timestamp=TS, interactive=False)
+    meter.record("claude-opus-5-5", with_cache, timestamp=TS, interactive=False)
+    report = analyze_savings(meter.records, cat, currency="USD")
+    (f,) = report.findings
+    assert f.lever == "Batch" and f.calls == 1
+    assert any("1 nicht-interaktive Aufrufe nicht bewertbar" in n for n in report.notes)
+
+
+def test_write_price_matches_assumed_ttl() -> None:
+    from gradweight_finops.savings import _parse_ttl, _write_rate_key
+
+    rates = PriceCatalog.default().lookup("gpt-6.1-sol", on=TS.date()).standard
+    assert _write_rate_key(rates, timedelta(minutes=5)) == "30m"
+    assert _write_rate_key(rates, timedelta(hours=1)) == "12h"
+    assert _write_rate_key(rates, timedelta(days=1)) is None
+    assert _parse_ttl("5m") == timedelta(minutes=5)
+    assert _parse_ttl("1h") == timedelta(hours=1)
+    assert _parse_ttl("2d") == timedelta(days=2)
+    assert _parse_ttl("x") is None
+    assert _parse_ttl("") is None
+
+
+def test_markdown_differences_add_up_and_are_escaped(test_catalog: PriceCatalog) -> None:
+    from gradweight_finops.money import Money
+    from gradweight_finops.savings import SavingsReport
+
+    f = Finding(
+        "Batch",
+        "m|x\nneu",
+        1,
+        Money(Decimal("8.084"), "CHF"),
+        Money(Decimal("1.616"), "CHF"),
+        "d|e",
+    )
+    report = SavingsReport("CHF", Money(Decimal(10), "CHF"), 1, (f,), (), (), None)
+    md = report.as_markdown()
+    assert "| 8.08 | 1.62 | 6.46 |" in md  # 8.08 - 1.62, nicht round(6.468) = 6.47
+    assert "m\\|x neu" in md and "d\\|e" in md

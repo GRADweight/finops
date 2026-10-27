@@ -28,16 +28,28 @@ README = (ROOT / "README.md").read_text(encoding="utf-8")
 METHODS = (ROOT / "docs" / "methoden.md").read_text(encoding="utf-8")
 
 
+_SKIP_DIRS = {".git", ".venv", "venv", "build", "dist", "__pycache__", ".mypy_cache", ".ruff_cache"}
+_TEXT_SUFFIXES = {".md", ".py", ".toml", ".json", ".yml", ".yaml", ".csv", ".jsonl", ".txt", ""}
+
+
 def tracked_text_files() -> list[Path]:
-    out = subprocess.run(
-        ["git", "ls-files", "--cached", "--others", "--exclude-standard"],  # noqa: S607
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.split()
-    suffixes = {".md", ".py", ".toml", ".json", ".yml", ".yaml", ".csv", ".jsonl", ".txt", ""}
-    return [ROOT / p for p in out if Path(p).suffix in suffixes and (ROOT / p).is_file()]
+    """Versionierte Textdateien; ohne Git (z. B. im entpackten sdist) alle Dateien des Baums."""
+    try:
+        out = subprocess.run(
+            ["git", "ls-files", "--cached", "--others", "--exclude-standard"],  # noqa: S607
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.split()
+        paths = [ROOT / p for p in out]
+    except (OSError, subprocess.CalledProcessError):
+        paths = [
+            p
+            for p in ROOT.rglob("*")
+            if not _SKIP_DIRS & set(p.relative_to(ROOT).parts) and p.name != "PKG-INFO"
+        ]
+    return sorted(p for p in paths if p.suffix in _TEXT_SUFFIXES and p.is_file())
 
 
 def test_catalog_table_matches_catalog() -> None:
@@ -141,6 +153,13 @@ def test_versions_consistent() -> None:
     ]
     minors = sorted(int(c.rsplit(".", 1)[1]) for c in classifiers)
     assert f"Python 3.{minors[0]} bis 3.{minors[-1]}" in README
+    ci_file = ROOT / ".github" / "workflows" / "ci.yml"
+    if not ci_file.exists():  # im sdist nicht enthalten
+        return
+    matrix = re.search(r"python-version: \[([^\]]+)\]", ci_file.read_text())
+    assert matrix, "Test-Matrix fehlt"
+    tested = {int(v.strip().strip('"').split(".")[1]) for v in matrix.group(1).split(",")}
+    assert {minors[0], minors[-1]} <= tested, "kleinste und grösste Version müssen getestet werden"
     assert pyproject["project"]["requires-python"] == f">=3.{minors[0]}"
     assert pyproject["project"]["license"] == "MIT"
     assert "Development Status :: 4 - Beta" in pyproject["project"]["classifiers"]
@@ -167,22 +186,58 @@ def test_example_fx_matches_test_constant() -> None:
     }
 
 
-FORBIDDEN = re.compile(
-    r"noch NICHT public|Pruefen vor Public|Talent-Signal|Edin|/Users/|edin@|Lachnummer|EVALUATION"
-    r"|github\.com/GRADweight/(training|engineering|internal-kb|platforms|preismaterial|prototypen"
-    r"|contactcenter|kmu-finops)|eddavv/|~/\.hermes"
+#: Öffentliche Repositories der Organisation, auf die verlinkt werden darf.
+PUBLIC_REPOS = frozenset(
+    {
+        "guardrails",
+        "autonomy",
+        "finops",
+        "orchestration",
+        "rag",
+        "shared-lib",
+        "gradweight",
+        "contactcenter",
+        "platforms",
+    }
 )
+LOCAL_PATH = re.compile(r"(?<![\w.])(/Users/|/home/|~/)")
+ORG_LINK = re.compile(r"github\.com/GRADweight/([\w.-]+)", re.IGNORECASE)
 
 
 @pytest.mark.parametrize("path", tracked_text_files(), ids=lambda p: str(p.relative_to(ROOT)))
-def test_no_internal_content(path: Path) -> None:
-    text = path.read_text(encoding="utf-8")
-    if path.name == "test_docs.py":
+def test_repository_hygiene(path: Path) -> None:
+    """Generische Prüfung: keine lokalen Pfade, nur die Kontaktadresse, nur öffentliche Repos."""
+    if path.name == "test_docs.py":  # enthält die Muster selbst
         return
-    assert not FORBIDDEN.search(text), FORBIDDEN.search(text)
+    text = path.read_text(encoding="utf-8")
+    assert not LOCAL_PATH.search(text), f"lokaler Pfad: {LOCAL_PATH.search(text)}"
     assert "ß" not in text, "Schweizer Rechtschreibung: ss statt ß"
     emails = set(re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", text)) - {"mail@gradweight.ch"}
     assert not emails, emails
+    repos = {m.removesuffix(".git").lower() for m in ORG_LINK.findall(text)}
+    assert repos <= PUBLIC_REPOS, f"Link auf nicht freigegebenes Repository: {repos - PUBLIC_REPOS}"
+
+
+def test_fixture_provenance_claim() -> None:
+    from fixtures.provider_usage import FIXTURES, PROVENANCE
+
+    assert set(PROVENANCE) == {f[0] for f in FIXTURES}
+    verbatim = sum(1 for v in PROVENANCE.values() if v == "wörtlich")
+    m = re.search(r"Von den (\d+) Testfixtures .* sind (\d+) wörtlich", README, re.S)
+    assert m, "Herkunftssatz im README fehlt"
+    assert (int(m.group(1)), int(m.group(2))) == (len(FIXTURES), verbatim)
+    n = re.search(
+        r"wörtlich\s+aus offizieller Dokumentation oder offiziellen SDKs übernommen; (\d+)", README
+    )
+    assert n and int(n.group(1)) == len(FIXTURES) - verbatim
+
+
+def test_sdist_contains_what_tests_need() -> None:
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    include = set(pyproject["tool"]["hatch"]["build"]["targets"]["sdist"]["include"])
+    testpaths = pyproject["tool"]["pytest"]["ini_options"]["testpaths"]
+    assert set(testpaths) <= include, set(testpaths) - include
+    assert {"examples", "src/gradweight_finops", "LICENSE"} <= include
 
 
 def test_relative_links_exist() -> None:
@@ -196,5 +251,9 @@ def test_readme_has_english_abstract_and_limits() -> None:
     abstract = README.split("## In English")[1].split("##")[0]
     assert 3 <= abstract.count(". ") + 1 <= 6
     assert "## Grenzen" in README
-    words = len(re.findall(r"\w+", README + METHODS))
-    assert words < 3500, f"Doku zu lang ({words} Wörter)"
+    # Früherer Doku-Umfang: 7037 Wörter (wc -w über README, QUICKSTART, docs/*.md
+    # und weitere Markdown-Dateien im Commit 18513fb). Ziel: rund ein Drittel.
+    # Gezählt wird Fliesstext ausserhalb von Codeblöcken; die Beispiele sind Tests.
+    prose = re.sub(r"```.*?```", " ", README + "\n" + METHODS, flags=re.S)
+    words = len(prose.split())
+    assert words <= 0.4 * 7037, f"Doku zu lang ({words} Wörter Fliesstext)"

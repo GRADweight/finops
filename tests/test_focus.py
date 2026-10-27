@@ -243,3 +243,10 @@ def test_newer_focus_versions_are_reported_not_silently_accepted() -> None:
         r.pop("ProviderName")
     v14 = read_focus_csv(to_csv([h for h in header if h != "ProviderName"], rows), strict=False)
     assert {(v.rule, v.column) for v in v14.errors} == {("missing_column", "ProviderName")}
+
+
+def test_billing_currency_must_be_current_iso_code() -> None:
+    header, rows = sample_rows()
+    rows[0]["BillingCurrency"] = "ZZZ"
+    ds = read_focus_csv(to_csv(header, rows), strict=False)
+    assert [(v.rule, v.line) for v in ds.errors] == [("currency_format", 2)]

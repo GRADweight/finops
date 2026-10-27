@@ -40,6 +40,20 @@ Grundlegende Überarbeitung. Nicht rückwärtskompatibel.
 - EUR-Umrechnung war invertiert; Berichte mischten USD und CHF.
 - Explizite Tags wurden ohne Scope ignoriert (Operator-Präzedenz).
 - Router liess nicht konfigurierte Modelle für hochsensible Daten zu.
-- Erfundene 128k-Preisstufe und veraltete Modelle aus dem Katalog entfernt.
+- Nicht belegte 128k-Preisstufe und veraltete Modelle aus dem Katalog entfernt.
 - Bench-Baseline deckte nicht alle Fälle ab; das Regressionstor prüft jetzt
   Vollständigkeit und Ergebnis-Fingerabdrücke.
+- Tarif, Geschwindigkeitsmodus und Verarbeitungsort (`service_tier`, `speed`,
+  `inference_geo`) wurden ignoriert; jetzt bepreist (Batch, Anthropic Fast Mode,
+  US-Aufschlag) oder als Fehler gemeldet (z. B. `flex`, `priority`).
+- Router liess Modelle ohne bekanntes Kontextfenster zu.
+- Meter belastete das Budget, bevor die Tags geprüft waren (jetzt atomar).
+- Sparanalyse brach bei einem nicht bepreisbaren Aufruf ab; Cache-Schreibpreis
+  passte nicht zur angenommenen Lebensdauer.
+- Usage-Protokoll akzeptierte `"batch": "false"` als Batch.
+- Kommandozeile: ungültige Zahlen und Qualitätsdateien führten zu Tracebacks
+  statt Exit-Code 2.
+- Showback- und Sparbericht summentreu gerundet; CSV- und Markdown-Zellen
+  gegen Formel- und Tabellen-Injection geschützt.
+- Währungen werden gegen die ISO-4217-Liste geprüft; `Money` lehnt NaN ab.
+- sdist enthält `docs/`; Tests laufen aus dem entpackten sdist.

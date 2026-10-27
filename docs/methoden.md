@@ -1,7 +1,8 @@
 # Methoden und Quellen
 
 Ergänzung zum README: wie gerechnet wird und worauf sich die Regeln stützen.
-Alle Quellen am 26.10.2026 geprüft.
+Quellen zu OpenAI, Google, Ollama und vLLM am 26.10.2026 geprüft, zu Anthropic
+und Mistral am 27.10.2026.
 
 ## Usage-Normalisierung
 
@@ -49,6 +50,17 @@ verteilt mit der Methode des grössten Restes, damit die Summe der Anteile dem
 gerundeten Total entspricht. Ein Preis ist an eine Gültigkeitsperiode gebunden;
 massgebend ist das UTC-Datum des Aufrufs.
 
+Tarif, Modus und Ort: `service_tier` `standard`, `default` oder `unspecified`
+bedeutet Standardpreis, `batch` Batch-Preis. Anthropic `speed="fast"` nutzt die
+Fast-Mode-Preise, `inference_geo="us"` den Faktor 1.1 auf alle Token-Preise
+(nicht auf Preise je Anfrage). Alle anderen Werte (OpenAI `flex`, `priority`,
+`scale`; Gemini `flex`, `priority`; Mistral `priority`) haben keinen Preis im
+Katalog und führen zu `MissingRateError`.
+
+Währungscodes werden gegen die aktuelle ISO-4217-Liste A.1 der Wartungsstelle
+SIX geprüft (178 Codes, über https://github.com/datasets/currency-codes,
+Commit `31cfa13`; erzeugt mit `scripts/generate_iso4217.py`).
+
 Stufen nach Prompt-Länge: Massgebend ist die gesamte Eingabe eines Aufrufs
 (`input_uncached + cache_read + cache_write`); liegt sie strikt über der
 Schwelle, gelten für alle Buckets die Preise der Stufe. So beschreibt Anthropic
@@ -83,8 +95,10 @@ nachgeführt (`m += a·d`, `v = (1 - a)·(v + a·d²)`); die ersten 7 Punkte die
 als Aufwärmphase.
 
 `step`: Sprünge zum Vorwert gelten nur, wenn sie relativ **und** absolut
-wesentlich sind; so löst weder ein Rappen bei kleinen Beträgen noch ein
-kleiner Prozentsatz bei grossen Beträgen aus.
+wesentlich sind. Die absolute Schwelle `absolute` ist in Franken zu setzen;
+beim Standard 0 gilt nur die relative Schwelle, dann alarmiert auch ein Sprung
+von 0 auf 0.01. Mit z. B. `absolute=50` lösen weder Rappenbeträge noch kleine
+Prozentsätze bei grossen Beträgen aus.
 
 Invarianten, die mit Hypothesis geprüft werden: konstante Reihen alarmieren
 nie; ohne absolute Untergrenze sind die Befunde unabhängig von der Einheit;
@@ -106,7 +120,11 @@ wenn der vorherige Aufruf derselben Gruppe höchstens `cache_ttl` zurückliegt
 und das Präfix mindestens `min_cacheable_tokens` lang ist. Nicht gecachte
 Präfix-Token (`min(Präfix - cache_read, input_uncached)`) werden zum
 Cache-Lesepreis neu bepreist. Jede Folge beginnt mit einem Schreibvorgang;
-dessen Aufschlag `(Schreibpreis - Input-Preis) × Präfix` wird abgezogen.
+dessen Aufschlag `(Schreibpreis - Input-Preis) × Präfix` wird abgezogen. Als
+Schreibpreis gilt die kürzeste im Katalog geführte Lebensdauer, die die
+angenommene Cache-Lebensdauer abdeckt (5 Minuten angenommen, Katalog 30m und
+12h: 30m). Aufrufe, die sich nicht bepreisen lassen, werden als Hinweis
+ausgewiesen und übersprungen.
 Modellwechsel und Batch: dieselbe Usage zum Preis des Alternativmodells bzw.
 zum Batch-Preis. Die Beträge je Hebel sind nicht addierbar, wenn Hebel
 dieselben Aufrufe betreffen.

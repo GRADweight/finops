@@ -19,7 +19,10 @@ Methoden (Details und Parameterwahl im README, Abschnitt «Anomalien»):
 ``step``
     Sprung zum Vorwert: relativ **und** absolut wesentlich. Ein Vorwert 0
     gilt als unendliche relative Änderung, sodass Sprünge aus dem Nichts
-    erkannt werden, sofern sie die absolute Schwelle erreichen.
+    erkannt werden, sofern sie die absolute Schwelle erreichen. Die absolute
+    Schwelle `absolute` ist in der Einheit der Reihe (z. B. Franken) zu setzen;
+    beim Standard 0 gilt nur die relative Schwelle, dann alarmiert auch ein
+    Sprung von 0 auf 0.01.
 
 Schweregrade sind geordnet (`Severity` ist ein `IntEnum`): LOW ab der
 Schwelle, MEDIUM ab dem 1.5-Fachen, HIGH ab dem 3-Fachen.

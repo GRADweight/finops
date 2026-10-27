@@ -8,7 +8,7 @@ positiv ausfallen. Fehlende Angaben gelten als Ablehnung:
 3. Freigabe bekannt und mindestens so hoch wie die Schutzstufe
    (z. B. Auftragsbearbeitungsvertrag vorhanden).
 4. Qualität für die Aufgabenklasse gemessen und >= Mindestwert (falls verlangt).
-5. Kontextfenster ausreichend (falls bekannt).
+5. Kontextfenster bekannt und ausreichend.
 6. Preis im Katalog vorhanden; geschätzte Kosten <= Kostenobergrenze.
 
 Unter den zulässigen Modellen gewinnt das günstigste. Jede Entscheidung
@@ -205,7 +205,10 @@ class Router:
             else:
                 reasons.append(f"Qualität {score:.2f} >= {req.min_quality:.2f}")
         needed = req.input_tokens + req.expected_output_tokens
-        if profile.context_window is not None and needed > profile.context_window:
+        if profile.context_window is None:
+            ok = False
+            reasons.append("Kontextfenster unbekannt")
+        elif needed > profile.context_window:
             ok = False
             reasons.append(f"Kontext {needed} > Fenster {profile.context_window}")
         cost: Money | None = None

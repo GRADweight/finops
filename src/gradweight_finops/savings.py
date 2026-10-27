@@ -30,10 +30,11 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from decimal import Decimal
 
-from .fx import FxRates
+from .fx import FxError, FxRates
 from .meter import CallRecord
-from .money import Money, check_currency
+from .money import Money, check_currency, round_money
 from .pricing import MissingRateError, ModelPrice, PriceCatalog, Rates, UnknownModelError
+from .report import md_cell
 from .usage import Usage
 
 __all__ = ["Finding", "SavingsAssumptions", "SavingsReport", "analyze_savings"]
@@ -106,13 +107,14 @@ class SavingsReport:
             "|---|---|---:|---:|---:|---:|",
         ]
         for f in self.findings:
+            # Differenz aus den gerundeten Spalten, damit die Zeile nachrechenbar ist.
+            now, then = round_money(f.current.amount), round_money(f.estimated.amount)
             out.append(
-                f"| {f.lever} | {f.title} | {f.calls} | {f.current.rounded().amount} | "
-                f"{f.estimated.rounded().amount} | {f.savings.rounded().amount} |"
+                f"| {f.lever} | {md_cell(f.title)} | {f.calls} | {now} | {then} | {now - then} |"
             )
         if not self.findings:
             out.append("| – | keine bewertbaren Befunde | 0 | – | – | – |")
-        out += ["", *[f"- {f.title}: {f.detail}" for f in self.findings]]
+        out += ["", *[f"- {md_cell(f.title)}: {md_cell(f.detail)}" for f in self.findings]]
         out += [
             "",
             "Schätzungen, keine Zusagen. Jede Differenz gilt für ihren Hebel allein; "
@@ -123,6 +125,9 @@ class SavingsReport:
             out += ["## Hinweise", "", *[f"- {n}" for n in self.notes], ""]
         out += ["## Annahmen", "", *[f"- {a}" for a in self.assumptions]]
         return "\n".join(out) + "\n"
+
+
+_PRICING_ERRORS = (MissingRateError, UnknownModelError, FxError)
 
 
 class _Pricer:
@@ -147,15 +152,37 @@ class _Pricer:
         return self.to_currency(price.cost(usage, batch=batch).total)
 
 
-def _write_premium(price: ModelPrice, rates: Rates, prefix: int, pricer: _Pricer) -> Money | None:
-    """Mehrkosten, wenn das Präfix in den Cache geschrieben statt normal gelesen wird."""
-    ttl = price.default_cache_ttl
-    if ttl is None and len(rates.cache_write) == 1:
-        ttl = next(iter(rates.cache_write))
-    if not ttl or ttl not in rates.cache_write:
+_TTL_UNITS = {"m": "minutes", "h": "hours", "d": "days"}
+
+
+def _parse_ttl(label: str) -> timedelta | None:
+    """'30m' -> 30 Minuten, '1h' -> 1 Stunde; unbekannte Form -> None."""
+    unit = _TTL_UNITS.get(label[-1:]) if label else None
+    if unit is None or not label[:-1].isdigit():
         return None
-    delta = (rates.cache_write[ttl] - rates.input) * prefix / Decimal(1_000_000)
-    return pricer.to_currency(Money(delta, price.currency))
+    return timedelta(**{unit: int(label[:-1])})
+
+
+def _write_rate_key(rates: Rates, ttl: timedelta) -> str | None:
+    """Kürzeste im Katalog geführte Cache-Lebensdauer, die mindestens `ttl` hält."""
+    known = [(d, k) for k in rates.cache_write if (d := _parse_ttl(k)) is not None]
+    fitting = sorted((d, k) for d, k in known if d >= ttl)
+    return fitting[0][1] if fitting else None
+
+
+def _write_premium(
+    price: ModelPrice, rates: Rates, prefix: int, pricer: _Pricer, ttl: timedelta
+) -> tuple[Money, str] | None:
+    """Mehrkosten, wenn das Präfix in den Cache geschrieben statt normal gelesen wird.
+
+    Verwendet den Schreibpreis der kürzesten Lebensdauer, die die angenommene
+    Cache-Lebensdauer abdeckt (z. B. 5 Minuten angenommen, Katalog 30m/12h: 30m).
+    """
+    key = _write_rate_key(rates, ttl)
+    if key is None:
+        return None
+    delta = (rates.cache_write[key] - rates.input) * prefix / Decimal(1_000_000)
+    return pricer.to_currency(Money(delta, price.currency)), key
 
 
 def _with_cache(usage: Usage, missed: int) -> Usage:
@@ -175,6 +202,7 @@ def _cache_findings(
     records: Sequence[CallRecord], pricer: _Pricer, a: SavingsAssumptions, notes: list[str]
 ) -> tuple[list[Finding], Decimal | None]:
     groups: dict[tuple[str, str], list[CallRecord]] = {}
+    skipped: list[str] = []
     total_input = sum(r.usage.total_input for r in records)
     eligible_tokens = 0
     for r in records:
@@ -191,6 +219,7 @@ def _cache_findings(
         zero = Money.zero(pricer.currency)
         current, estimated, premium = zero, zero, zero
         affected = bursts = 0
+        write_keys: set[str] = set()
         prev: CallRecord | None = None
         for rec in group:
             prefix = rec.prefix_tokens or 0
@@ -198,8 +227,14 @@ def _cache_findings(
             prev = rec
             if prefix < a.min_cacheable_tokens:
                 continue
-            price = pricer.price(rec)
-            rates, _ = price.rates_for(rec.usage.total_input, batch=rec.batch)
+            try:
+                price = pricer.price(rec)
+                rates, _ = price.rates_for(rec.usage.total_input, batch=rec.batch)
+            except _PRICING_ERRORS as exc:
+                skipped.append(
+                    f"{model}: Aufruf {rec.timestamp.isoformat()} nicht bewertbar ({exc})"
+                )
+                continue
             if rates.cache_read is None:
                 notes.append(f"{model}: kein Cache-Lesepreis im Katalog, Caching nicht bewertet")
                 affected = 0
@@ -207,22 +242,29 @@ def _cache_findings(
             if not continuing:
                 # Beginn einer Folge: das Präfix würde (erneut) in den Cache geschrieben.
                 bursts += 1
-                extra = _write_premium(price, rates, prefix, pricer)
+                extra = _write_premium(price, rates, prefix, pricer, a.cache_ttl)
                 if extra is None:
                     notes.append(
-                        f"{model}: kein Cache-Schreibpreis im Katalog, ohne Aufschlag bewertet"
+                        f"{model}: kein passender Cache-Schreibpreis im Katalog, "
+                        "ohne Aufschlag bewertet"
                     )
                 else:
-                    premium = premium + extra
+                    premium = premium + extra[0]
+                    write_keys.add(extra[1])
                 continue
             eligible_tokens += prefix
             missed = min(prefix - rec.usage.cache_read, rec.usage.input_uncached)
             if missed <= 0:
                 continue
-            current = current + pricer.cost(price, rec.usage, batch=rec.batch)
-            estimated = estimated + pricer.cost(
-                price, _with_cache(rec.usage, missed), batch=rec.batch
-            )
+            try:
+                now = pricer.cost(price, rec.usage, batch=rec.batch)
+                then = pricer.cost(price, _with_cache(rec.usage, missed), batch=rec.batch)
+            except _PRICING_ERRORS as exc:
+                skipped.append(
+                    f"{model}: Aufruf {rec.timestamp.isoformat()} nicht bewertbar ({exc})"
+                )
+                continue
+            current, estimated = current + now, estimated + then
             affected += 1
         if affected:
             findings.append(
@@ -235,9 +277,12 @@ def _cache_findings(
                     detail=(
                         f"{bursts} Cache-Schreibvorgänge (nach Pausen > {a.cache_ttl}), "
                         f"Aufschlag {premium.rounded()} eingerechnet"
+                        + (f" (Schreibpreis {', '.join(sorted(write_keys))})" if write_keys else "")
                     ),
                 )
             )
+    if skipped:
+        notes.append(f"Caching: {len(skipped)} Aufrufe nicht bewertbar, z. B. {skipped[0]}")
     share = Decimal(eligible_tokens) / Decimal(total_input) if total_input else None
     return findings, share
 
@@ -275,7 +320,7 @@ def _downgrade_findings(
                     continue
                 try:
                     alt_cost = pricer.cost(pricer.price(r, alt), r.usage, batch=r.batch)
-                except (UnknownModelError, MissingRateError):
+                except _PRICING_ERRORS:
                     continue
                 if alt_cost.amount < current.amount and (
                     best is None or alt_cost.amount < best[0].amount
@@ -308,21 +353,28 @@ def _batch_findings(
 ) -> list[Finding]:
     per_model: dict[str, tuple[int, Money, Money]] = {}
     missing: set[str] = set()
+    skipped: dict[str, tuple[int, str]] = {}
     for r in records:
         if r.interactive is not False or r.batch:
             continue
-        price = pricer.price(r)
-        if price.batch is None:
-            missing.add(r.model)
+        try:
+            price = pricer.price(r)
+            if price.batch is None:
+                missing.add(r.model)
+                continue
+            batch_cost = pricer.cost(price, r.usage, batch=True)
+        except _PRICING_ERRORS as exc:
+            count, reason = skipped.get(r.model, (0, str(exc)))
+            skipped[r.model] = (count + 1, reason)
             continue
         n, cur, est = per_model.get(
             r.model, (0, Money.zero(pricer.currency), Money.zero(pricer.currency))
         )
-        per_model[r.model] = (
-            n + 1,
-            cur + pricer.to_currency(r.reporting),
-            est + pricer.cost(price, r.usage, batch=True),
-        )
+        per_model[r.model] = (n + 1, cur + pricer.to_currency(r.reporting), est + batch_cost)
+    notes.extend(
+        f"{model}: {count} nicht-interaktive Aufrufe nicht bewertbar ({reason})"
+        for model, (count, reason) in sorted(skipped.items())
+    )
     notes.extend(
         f"{model}: nicht-interaktive Aufrufe, aber kein Batch-Preis im Katalog"
         for model in sorted(missing)

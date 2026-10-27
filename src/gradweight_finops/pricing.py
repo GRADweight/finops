@@ -17,6 +17,12 @@ Abrechnungsregeln in `ModelPrice.cost`:
   gelten für **alle** Buckets dieses Aufrufs die Preise der Stufe.
 * Fehlt für einen Bucket mit Token > 0 der Preis, ist das ein Fehler
   (`MissingRateError`), nie ein stiller Nullbetrag.
+* Tarif, Modus und Ort aus der Usage: ``service_tier`` ``standard``,
+  ``default`` oder ``unspecified`` gilt als Standard, ``batch`` als Batch;
+  ``speed="fast"`` braucht `fast`-Preise, ``inference_geo`` ausser ``global``
+  einen Multiplikator in `geo_multipliers` (auf alle Token-Buckets). Jeder
+  andere Wert (z. B. ``flex``, ``priority``, ``scale``) ist ein Fehler, weil
+  sein Preis nicht im Katalog steht.
 * Beträge bleiben ungerundet; gerundet wird erst im Bericht.
 """
 
@@ -55,6 +61,9 @@ __all__ = [
 
 _CTX = Context(prec=34)
 _MILLION = Decimal(1_000_000)
+#: Tarifbezeichnungen, die den Standardpreis bedeuten (OpenAI «default»,
+#: Anthropic und Mistral «standard», Gemini «unspecified» = Standard laut SDK).
+STANDARD_TIERS = frozenset({"standard", "default", "unspecified"})
 
 
 class MissingRateError(ValueError):
@@ -249,9 +258,20 @@ class ModelPrice:
     local: bool = False
     notes: str = ""
     tiers: tuple[PromptTier, ...] = ()
+    fast: Rates | None = None
+    geo_multipliers: Mapping[str, Decimal] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         check_currency(self.currency)
+        object.__setattr__(
+            self, "geo_multipliers", _rate_map(self.geo_multipliers, f"{self.model}.geo_multiplier")
+        )
+        if any(m <= 0 for m in self.geo_multipliers.values()):
+            raise ValueError(f"{self.model}: geo_multiplier muss > 0 sein")
+        if "global" in self.geo_multipliers:
+            raise ValueError(
+                f"{self.model}: 'global' ist der Standard und hat keinen Multiplikator"
+            )
         thresholds = [t.above for t in self.tiers]
         if thresholds != sorted(set(thresholds)):
             raise ValueError(f"{self.model}: Stufen müssen aufsteigend und eindeutig sein")
@@ -291,9 +311,45 @@ class ModelPrice:
             raise MissingRateError(f"{self.model}: kein Batch-Preis im Katalog{label}")
         return batch_rates, "batch" + label
 
+    def _modifiers(self, usage: Usage, batch: bool) -> tuple[bool, bool, Decimal, str]:
+        """Prüft Tarif, Modus und Ort; liefert (Batch, Fast, Multiplikator, Bezeichnung)."""
+        name = f"{self.provider}/{self.model}"
+        tier = usage.service_tier
+        if tier is not None and tier not in STANDARD_TIERS and tier != "batch":
+            raise MissingRateError(
+                f"{name}: service_tier={tier!r} hat keinen Preis im Katalog "
+                "(nur Standard und Batch sind erfasst)"
+            )
+        if batch and tier in STANDARD_TIERS:
+            raise ValueError(f"{name}: batch=True, die Usage meldet aber service_tier={tier!r}")
+        use_batch = batch or tier == "batch"
+        speed = usage.speed
+        if speed not in (None, "standard", "fast"):
+            raise MissingRateError(f"{name}: speed={speed!r} hat keinen Preis im Katalog")
+        fast = speed == "fast"
+        if fast and use_batch:
+            raise ValueError(f"{name}: Fast Mode ist mit Batch nicht verfügbar")
+        geo = usage.inference_geo
+        factor = Decimal(1)
+        label = ""
+        if geo not in (None, "global"):
+            if geo not in self.geo_multipliers:
+                raise MissingRateError(f"{name}: inference_geo={geo!r} hat keinen Multiplikator")
+            factor = self.geo_multipliers[geo]
+            label = f", inference_geo={geo} x{factor}"
+        return use_batch, fast, factor, label
+
     def cost(self, usage: Usage, *, batch: bool = False) -> CostBreakdown:
         """Kosten für `usage` in `currency` (ungerundet)."""
-        rates, tier = self.rates_for(usage.total_input, batch=batch)
+        use_batch, fast, factor, geo_label = self._modifiers(usage, batch)
+        rates, tier = self.rates_for(usage.total_input, batch=use_batch)
+        if fast:
+            if self.fast is None:
+                raise MissingRateError(
+                    f"{self.provider}/{self.model}: kein Fast-Mode-Preis im Katalog"
+                )
+            rates, tier = self.fast, "fast"
+        tier += geo_label
         lines: list[CostLine] = []
 
         def add(bucket: str, qty: int, rate: Decimal | None, per: int = 1_000_000) -> None:
@@ -305,7 +361,11 @@ class ModelPrice:
                     f"({qty} verbraucht). Eintrag im Katalog ergänzen."
                 )
             with localcontext(_CTX):
-                lines.append(CostLine(bucket, qty, rate, per, Decimal(qty) * rate / Decimal(per)))
+                # Der Orts-Multiplikator gilt für Token-Preise, nicht für Preise je Anfrage.
+                effective = rate * factor if per == 1_000_000 else rate
+                lines.append(
+                    CostLine(bucket, qty, effective, per, Decimal(qty) * effective / Decimal(per))
+                )
 
         if usage.audio_input or usage.audio_output:
             raise MissingRateError(
@@ -350,6 +410,7 @@ class ModelPrice:
         allowed = {
             "provider", "model", "currency", "standard", "batch", "source", "retrieved",
             "default_cache_ttl", "valid_from", "valid_until", "aliases", "local", "notes", "tier",
+            "fast", "geo_multiplier",
         }  # fmt: skip
         unknown = set(raw) - allowed
         if unknown:
@@ -381,6 +442,8 @@ class ModelPrice:
                 PromptTier.from_mapping(tier, f"{where}.tier[{i}]")
                 for i, tier in enumerate(raw.get("tier", ()))
             ),
+            fast=Rates.from_mapping(raw["fast"], f"{where}.fast") if raw.get("fast") else None,
+            geo_multipliers=_rate_map(raw.get("geo_multiplier"), f"{where}.geo_multiplier"),
         )
 
 

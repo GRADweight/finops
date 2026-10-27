@@ -139,3 +139,15 @@ def test_allocate_errors_and_ties() -> None:
     ):
         with pytest.raises(ValueError, match=message):
             allocate(Decimal(1), weights)
+
+
+def test_money_rejects_nan_and_unknown_currencies() -> None:
+    for bad in (Decimal("NaN"), Decimal("sNaN"), Decimal("Infinity")):
+        with pytest.raises(ValueError, match="endlich"):
+            Money(bad, "CHF")
+    with pytest.raises(ValueError, match="ISO-4217"):
+        Money(Decimal(1), "ZZZ")
+    from gradweight_finops.iso4217 import CURRENT_CODES, SOURCE_COMMIT
+
+    assert {"CHF", "EUR", "USD", "XXX"} <= CURRENT_CODES and "ZZZ" not in CURRENT_CODES
+    assert len(CURRENT_CODES) == 178 and SOURCE_COMMIT.startswith("31cfa13")

@@ -93,7 +93,14 @@ class Usage:
         audio_input / audio_output: Audio-Anteile (Teilmengen, nur informativ).
         request_units: abrechenbare Nicht-Token-Einheiten,
             z. B. ``{"web_search_requests": 2}``.
+        service_tier: gemeldeter Tarif (z. B. ``"standard"``, ``"batch"``,
+            ``"flex"``, ``"priority"``), klein geschrieben; `None` = nicht gemeldet.
+        speed: Anthropic-Geschwindigkeitsmodus (``"standard"``, ``"fast"``).
+        inference_geo: Anthropic-Verarbeitungsort (``"global"``, ``"us"``).
         warnings: Hinweise aus der Normalisierung (z. B. unbekannte Cache-Felder).
+
+    Tarif, Modus und Ort beeinflussen den Preis; `ModelPrice.cost` bepreist nur
+    die im Katalog belegten Werte und meldet alle anderen als Fehler.
     """
 
     format: UsageFormat
@@ -106,6 +113,9 @@ class Usage:
     audio_input: int = 0
     audio_output: int = 0
     request_units: Mapping[str, int] = field(default_factory=dict)
+    service_tier: str | None = None
+    speed: str | None = None
+    inference_geo: str | None = None
     warnings: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
@@ -153,6 +163,9 @@ class Usage:
             "request_units": dict(sorted(self.request_units.items())),
             "total_input": self.total_input,
             "total_output": self.total_output,
+            "service_tier": self.service_tier,
+            "speed": self.speed,
+            "inference_geo": self.inference_geo,
             "warnings": list(self.warnings),
         }
 
@@ -186,6 +199,16 @@ def _req(d: Mapping[str, Any], key: str, ctx: str) -> int:
 def _opt(d: Mapping[str, Any], key: str, ctx: str) -> int:
     value = _get_int(d, key, required=False, ctx=ctx)
     return 0 if value is None else value
+
+
+def _label(d: Mapping[str, Any], key: str, ctx: str) -> str | None:
+    """Liest einen optionalen Text (Tarif, Modus, Ort) und schreibt ihn klein."""
+    value = d.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise UsageShapeError(f"{ctx}: {key!r} muss ein nicht-leerer Text sein, ist {value!r}")
+    return value.strip().lower()
 
 
 def _sub(d: Mapping[str, Any], key: str, ctx: str) -> Mapping[str, Any]:
@@ -311,6 +334,7 @@ def _openai_chat(u: Mapping[str, Any], strict: bool) -> Usage:
         reasoning=reasoning,
         audio_input=_opt(ptd, "audio_tokens", p.ctx),
         audio_output=_opt(ctd, "audio_tokens", p.ctx),
+        service_tier=_label(u, "service_tier", p.ctx),
         warnings=tuple(p.warnings),
     )
 
@@ -338,6 +362,7 @@ def _openai_responses(u: Mapping[str, Any], strict: bool) -> Usage:
         cache_write_by_ttl=_openai_ttl(itd, write, p),
         output=output,
         reasoning=reasoning,
+        service_tier=_label(u, "service_tier", p.ctx),
         warnings=tuple(p.warnings),
     )
 
@@ -406,6 +431,9 @@ def _anthropic(u: Mapping[str, Any], strict: bool) -> Usage:
         output=output,
         reasoning=reasoning,
         request_units=units,
+        service_tier=_label(u, "service_tier", p.ctx),
+        speed=_label(u, "speed", p.ctx),
+        inference_geo=_label(u, "inference_geo", p.ctx),
         warnings=tuple(p.warnings),
     )
 
@@ -418,6 +446,7 @@ _GEMINI_KEYS = {
     "tool": ("toolUsePromptTokenCount", "tool_use_prompt_token_count"),
     "total": ("totalTokenCount", "total_token_count"),
     "details": ("promptTokensDetails", "prompt_tokens_details"),
+    "tier": ("serviceTier", "service_tier"),
 }
 
 
@@ -471,6 +500,7 @@ def _gemini(u: Mapping[str, Any], strict: bool) -> Usage:
         output=candidates,
         reasoning=thoughts,
         audio_input=audio,
+        service_tier=_label(u, _gemini_key(u, "tier"), p.ctx),
         warnings=tuple(p.warnings),
     )
 
@@ -505,7 +535,11 @@ _HANDLERS = {
 
 
 def _unwrap(payload: Mapping[str, Any]) -> tuple[Mapping[str, Any], UsageFormat | None]:
-    """Akzeptiert eine ganze API-Antwort oder nur das Usage-Objekt."""
+    """Akzeptiert eine ganze API-Antwort oder nur das Usage-Objekt.
+
+    OpenAI meldet `service_tier` auf Ebene der Antwort, nicht in `usage`;
+    dieser Wert wird in das Usage-Objekt übernommen.
+    """
     if "usageMetadata" in payload or "usage_metadata" in payload:
         inner = payload.get("usageMetadata", payload.get("usage_metadata"))
         if not isinstance(inner, Mapping):
@@ -520,14 +554,19 @@ def _unwrap(payload: Mapping[str, Any]) -> tuple[Mapping[str, Any], UsageFormat 
             hint = UsageFormat.OPENAI_RESPONSES
         elif payload.get("type") == "message":
             hint = UsageFormat.ANTHROPIC
-        return payload["usage"], hint
+        inner = payload["usage"]
+        if "service_tier" in payload and "service_tier" not in inner:
+            inner = {**inner, "service_tier": payload["service_tier"]}
+        return inner, hint
     return payload, None
 
 
 def _detect_bare(u: Mapping[str, Any]) -> UsageFormat:
     keys = set(u)
     # Nur Gemini-eigene Zählfelder; "prompt_tokens_details" gibt es auch bei OpenAI.
-    gemini_only = {k for name, pair in _GEMINI_KEYS.items() if name != "details" for k in pair}
+    gemini_only = {
+        k for name, pair in _GEMINI_KEYS.items() if name not in ("details", "tier") for k in pair
+    }
     if keys & gemini_only:
         return UsageFormat.GEMINI
     if keys & {"prompt_eval_count", "eval_count"}:

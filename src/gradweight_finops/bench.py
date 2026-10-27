@@ -30,7 +30,7 @@ from .focus import FocusValidationError, read_focus_csv
 from .forecast import forecast_period
 from .fx import FxRates
 from .money import Money
-from .pricing import ModelPrice, PriceCatalog
+from .pricing import MissingRateError, ModelPrice, PriceCatalog
 from .report import chargeback
 from .router import ModelProfile, ResidencyPolicy, Router, RouteRequest
 from .scope import Scope
@@ -87,6 +87,10 @@ def _k_normalize(inp: Mapping[str, Any]) -> Any:
         return {"error": type(exc).__name__, "contains": str(exc)}
     d = u.to_dict()
     d.pop("warnings")
+    # Tarif, Modus und Ort nur ausgeben, wenn gemeldet (stabile Ergebnisse älterer Fälle).
+    for key in ("service_tier", "speed", "inference_geo"):
+        if d[key] is None:
+            d.pop(key)
     return d
 
 
@@ -94,7 +98,10 @@ def _k_cost(inp: Mapping[str, Any]) -> Any:
     cat = _catalog(inp.get("catalog"))
     price = cat.lookup(inp["model"], on=date.fromisoformat(inp["on"]))
     usage = normalize_usage(inp["usage"], format=inp.get("format"))
-    breakdown = price.cost(usage, batch=inp.get("batch", False))
+    try:
+        breakdown = price.cost(usage, batch=inp.get("batch", False))
+    except MissingRateError as exc:
+        return {"error": type(exc).__name__, "contains": str(exc)}
     return {
         "total": format(breakdown.total.amount.normalize(), "f"),
         "currency": breakdown.currency,
@@ -126,6 +133,7 @@ def _k_route(inp: Mapping[str, Any]) -> Any:
             if p.get("max_sensitivity")
             else None,
             quality=p.get("quality", {}),
+            context_window=p.get("context_window"),
         )
         for p in inp["profiles"]
     ]

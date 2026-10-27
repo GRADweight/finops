@@ -154,6 +154,9 @@ output = "3.75"
 # Ohne default_cache_ttl: fehlt in der Usage die cache_creation-Aufteilung,
 # wird der Schreibpreis nicht geraten. Thinking-Token sind laut SDK in
 # output_tokens enthalten und werden als Output abgerechnet.
+# Datenresidenz: inference_geo «us» kostet für Modelle ab Claude 4.6 das
+# 1.1-Fache auf alle Token-Kategorien (geo_multiplier). Fast Mode (Opus 5.5):
+# 8/40 USD je 1M; Cache-Preise im Fast Mode sind nicht tabelliert und fehlen.
 
 [[price]]
 provider = "anthropic"
@@ -175,6 +178,8 @@ web_fetch_requests = "0"
 [price.batch]
 input = "5"
 output = "25"
+[price.geo_multiplier]
+us = "1.1"
 
 [[price]]
 provider = "anthropic"
@@ -182,7 +187,7 @@ model = "claude-opus-5-5"
 currency = "USD"
 source = "https://platform.claude.com/docs/en/about-claude/pricing"
 retrieved = "2026-10-27"
-notes = "Standard-Tarif; Fast Mode nicht erfasst."
+notes = "Standard-Tarif; Fast Mode erfasst (ohne Cache-Preise, nicht mit Batch)."
 [price.standard]
 input = "4"
 cache_read = "0.20"
@@ -196,6 +201,11 @@ web_fetch_requests = "0"
 [price.batch]
 input = "2"
 output = "10"
+[price.geo_multiplier]
+us = "1.1"
+[price.fast]
+input = "8"
+output = "40"
 
 [[price]]
 provider = "anthropic"
@@ -217,6 +227,8 @@ web_fetch_requests = "0"
 [price.batch]
 input = "1"
 output = "5"
+[price.geo_multiplier]
+us = "1.1"
 
 # Haiku 5.5 hat eine Stufe nach Prompt-Länge: über 100'000 Eingabe-Token
 # (inkl. Cache lesen und schreiben) gelten für den ganzen Aufruf höhere Preise.
@@ -240,6 +252,8 @@ web_fetch_requests = "0"
 [price.batch]
 input = "0.05"
 output = "0.25"
+[price.geo_multiplier]
+us = "1.1"
 [[price.tier]]
 above = 100000
 [price.tier.standard]

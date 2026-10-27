@@ -9,7 +9,7 @@ Berichte summieren ausschliesslich Beträge in der Berichtswährung.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from types import MappingProxyType
@@ -135,11 +135,14 @@ class CostMeter:
         price = self.catalog.lookup(model, on=ts.date(), provider=provider)
         breakdown = price.cost(norm, batch=batch)
         reporting, rate, as_of = self._to_reporting(breakdown.total)
-        alert = None
-        if budget is not None:
-            target = self.budgets.get(budget)
-            # Direkt aus der Preiswährung umrechnen (eine Umrechnung statt zwei).
-            alert = target.record(self.convert(breakdown.total, target.limit.currency))
+        # Alles prüfen und umrechnen, bevor gebucht wird: ein Fehler darf weder
+        # ein Budget belasten noch einen halben Datensatz hinterlassen.
+        final_tags = scope.tags_for(tags) if scope is not None else merge_tags({}, tags)
+        target = self.budgets.get(budget) if budget is not None else None
+        # Direkt aus der Preiswährung umrechnen (eine Umrechnung statt zwei).
+        budget_amount = (
+            self.convert(breakdown.total, target.limit.currency) if target is not None else None
+        )
         rec = CallRecord(
             timestamp=ts,
             provider=price.provider,
@@ -149,15 +152,16 @@ class CostMeter:
             reporting=reporting,
             fx_rate=rate,
             fx_as_of=as_of,
-            tags=scope.tags_for(tags) if scope is not None else merge_tags({}, tags),
+            tags=final_tags,
             scope=scope.name if scope is not None else None,
             task_class=task_class,
             interactive=interactive,
-            batch=batch,
+            batch=breakdown.tier.startswith("batch"),
             prefix_hash=prefix_hash,
             prefix_tokens=prefix_tokens,
-            budget_alert=alert,
         )
+        if target is not None and budget_amount is not None:
+            rec = replace(rec, budget_alert=target.record(budget_amount))
         self._records.append(rec)
         return rec
 

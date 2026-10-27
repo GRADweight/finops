@@ -33,6 +33,7 @@ from typing import Any
 
 from .focus_spec import COLUMNS, FOCUS_VERSION, MANDATORY, SUBCATEGORY_PARENT
 from .fx import FxRates
+from .iso4217 import CURRENT_CODES
 from .money import CurrencyMismatchError, Money
 from .scope import UNALLOCATED
 
@@ -50,7 +51,6 @@ __all__ = [
 AI_SERVICE_CATEGORY = "AI and Machine Learning"
 _NUMERIC_RE = re.compile(r"^-?\d+(\.\d+)?(E-?\d+)?$")
 _DATETIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
-_CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 _COST_COLUMNS = ("BilledCost", "EffectiveCost", "ListCost", "ContractedCost")
 
 
@@ -297,9 +297,9 @@ def _check_value(col: str, value: str | None, line: int) -> tuple[list[Violation
                 "allowed_value", f"{value!r} nicht erlaubt ({sorted(spec.allowed)})", line, col
             )
         )
-    if col == "BillingCurrency" and not _CURRENCY_RE.match(value):
+    if col == "BillingCurrency" and value not in CURRENT_CODES:
         problems.append(
-            Violation("currency_format", f"{value!r} ist kein ISO-4217-Code", line, col)
+            Violation("currency_format", f"{value!r} ist kein aktueller ISO-4217-Code", line, col)
         )
     return problems, parsed
 

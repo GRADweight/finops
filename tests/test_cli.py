@@ -199,3 +199,39 @@ def test_broken_pipe_is_quiet(
     assert main(["bench"]) == 1
     assert redirected == [sys.stdout.fileno()]
     assert "Fehler" not in capfd.readouterr().err
+
+
+def test_input_errors_exit_2(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    # Früher: Traceback mit Exit 1 («Befund») statt Eingabefehler.
+    bad_csv = tmp_path / "bad.csv"
+    bad_csv.write_text("date,cost\n2026-10-01,abc\n")
+    assert main(["anomalies", str(bad_csv)]) == 2
+    assert "keine Zahl" in capsys.readouterr().err
+    bad_date = tmp_path / "bad-date.csv"
+    bad_date.write_text("date,cost\ngestern,1\n")
+    assert main(["forecast", str(bad_date), "--start", "2026-10-01", "--end", "2026-10-31"]) == 2
+    with pytest.raises(SystemExit) as exc:
+        main(
+            [
+                "forecast",
+                str(EX / "daily-costs.csv"),
+                "--start",
+                "2026-10-01",
+                "--end",
+                "2026-10-31",
+                "--limit",
+                "abc",
+            ]
+        )
+    assert exc.value.code == 2
+    for content in (
+        "[]",
+        '{"min_quality": []}',
+        '{"quality": {"a": 1}}',
+        '{"min_quality": {"a": 2}}',
+        '{"min_quality": {"a": true}}',
+    ):
+        q = tmp_path / "q.json"
+        q.write_text(content)
+        assert main(["savings", str(EX / "usage-log.jsonl"), "--fx", FX, "--quality", str(q)]) == 2
+        assert capsys.readouterr().err.startswith("Fehler:")

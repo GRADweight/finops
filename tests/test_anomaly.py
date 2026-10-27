@@ -178,3 +178,10 @@ def test_larger_spike_never_lower_severity(base: float, k: float) -> None:
     big = robust_zscore([base] * 10 + [base * (1 + 2 * k)])
     if small:
         assert big and big[0].severity >= small[0].severity
+
+
+def test_step_absolute_threshold_semantics() -> None:
+    # docs/methoden.md: beim Standard absolute=0 alarmiert auch 0 -> 0.01.
+    assert step_change([0, 0.01])[0].severity is Severity.HIGH
+    assert step_change([0, 0.01], absolute=1) == []
+    assert [a.index for a in step_change([0, 60], absolute=50)] == [1]

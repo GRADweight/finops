@@ -342,3 +342,41 @@ def test_gemini_property(prompt: int, cached: int, cand: int, thoughts: int, too
     )
     assert u.total_input == prompt + tool
     assert u.total_output == cand + thoughts
+
+
+def test_tariff_mode_and_location_are_recorded() -> None:
+    a = normalize_usage(
+        {
+            "input_tokens": 1,
+            "output_tokens": 1,
+            "cache_read_input_tokens": 0,
+            "service_tier": "Batch",
+            "speed": "fast",
+            "inference_geo": "US",
+        }
+    )
+    assert (a.service_tier, a.speed, a.inference_geo) == ("batch", "fast", "us")
+    # OpenAI: service_tier steht in der Antwort, nicht in usage.
+    o = normalize_usage(
+        {"object": "chat.completion", "service_tier": "flex", "usage": OPENAI_CHAT_DOC}
+    )
+    assert o.service_tier == "flex"
+    assert normalize_usage(OPENAI_CHAT_DOC).service_tier is None
+    g = normalize_usage(
+        {
+            "usageMetadata": {
+                "promptTokenCount": 1,
+                "candidatesTokenCount": 1,
+                "serviceTier": "PRIORITY",
+            }
+        }
+    )
+    assert g.service_tier == "priority"
+    m = normalize_usage(
+        {"prompt_tokens": 1, "completion_tokens": 1, "service_tier": "priority"}, format="mistral"
+    )
+    assert m.service_tier == "priority"
+    with pytest.raises(UsageShapeError, match="Text"):
+        normalize_usage(
+            {"input_tokens": 1, "output_tokens": 1, "cache_read_input_tokens": 0, "speed": 2}
+        )

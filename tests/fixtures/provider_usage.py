@@ -219,3 +219,23 @@ FIXTURES: list[tuple[str, dict[str, Any], str | None, tuple[int, int, int, int, 
     ("vllm_cached", VLLM_CACHED, "vllm", (300, 512, 0, 200, 0)),
     ("ollama_native", OLLAMA_NATIVE, None, (3, 8, 0, 18, 0)),
 ]
+
+#: Herkunft je Fixture in FIXTURES (siehe Kommentare oben): «wörtlich» aus Doku
+#: oder SDK übernommen, «konstruiert» nach Feldbeschreibung, «ergänzt» = wörtlicher
+#: Ausschnitt mit ergänzten Pflichtfeldern.
+PROVENANCE: dict[str, str] = {
+    "openai_chat_doc": "wörtlich",
+    "openai_chat_cached_reasoning": "konstruiert",
+    "openai_responses_reasoning": "wörtlich",
+    "openai_batch_usage": "wörtlich",
+    "openai_responses_cache_write": "ergänzt",
+    "anthropic_recorded": "wörtlich",
+    "anthropic_cache_ttl": "wörtlich",
+    "anthropic_thinking": "konstruiert",
+    "gemini_thoughts": "wörtlich",
+    "gemini_cached": "wörtlich",
+    "gemini_rest_response": "konstruiert",
+    "mistral_cached": "wörtlich",
+    "vllm_cached": "konstruiert",
+    "ollama_native": "wörtlich",
+}

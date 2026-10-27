@@ -473,3 +473,110 @@ def test_tier_validation_and_parsing() -> None:
     ):
         with pytest.raises(ValueError, match=message):
             PriceCatalog.from_mapping({"price": [{**base, "tier": [tier]}]})
+
+
+OPUS = {"input_tokens": 1_000_000, "output_tokens": 0, "cache_read_input_tokens": 0}
+
+
+@pytest.mark.parametrize(
+    ("extra", "total", "tier"),
+    [
+        ({}, "4", "standard"),
+        ({"service_tier": "standard"}, "4", "standard"),
+        ({"speed": "fast"}, "8", "fast"),
+        ({"inference_geo": "us"}, "4.4", "standard, inference_geo=us x1.1"),
+        ({"inference_geo": "global"}, "4", "standard"),
+        ({"service_tier": "batch"}, "2", "batch"),
+        ({"speed": "fast", "inference_geo": "us"}, "8.8", "fast, inference_geo=us x1.1"),
+    ],
+)
+def test_anthropic_tariff_modifiers(extra: dict[str, str], total: str, tier: str) -> None:
+    # Vorher wurden speed, inference_geo und service_tier ignoriert (immer 4.00 USD).
+    opus = PriceCatalog.default().lookup("claude-opus-5-5", on=DAY_ANTHROPIC)
+    b = opus.cost(normalize_usage({**OPUS, **extra}))
+    assert b.total.amount == Decimal(total)
+    assert b.tier == tier
+
+
+@pytest.mark.parametrize(
+    ("extra", "error", "message"),
+    [
+        ({"service_tier": "priority"}, MissingRateError, "priority"),
+        ({"speed": "turbo"}, MissingRateError, "turbo"),
+        ({"inference_geo": "eu"}, MissingRateError, "eu"),
+        ({"speed": "fast", "service_tier": "batch"}, ValueError, "Batch"),
+    ],
+)
+def test_unpriced_modifiers_fail_loudly(
+    extra: dict[str, str], error: type[Exception], message: str
+) -> None:
+    opus = PriceCatalog.default().lookup("claude-opus-5-5", on=DAY_ANTHROPIC)
+    with pytest.raises(error, match=message):
+        opus.cost(normalize_usage({**OPUS, **extra}))
+
+
+def test_openai_and_gemini_service_tiers() -> None:
+    cat = PriceCatalog.default()
+    sol = cat.lookup("gpt-6.1-sol", on=DAY_ANTHROPIC)
+    base = {
+        "object": "response",
+        "usage": {
+            "input_tokens": 1_000_000,
+            "output_tokens": 0,
+            "input_tokens_details": {"cached_tokens": 0},
+        },
+    }
+    assert sol.cost(normalize_usage({**base, "service_tier": "default"})).total.amount == 2
+    for tier in ("flex", "priority", "scale", "auto"):
+        with pytest.raises(MissingRateError, match=tier):
+            sol.cost(normalize_usage({**base, "service_tier": tier}))
+    flash = cat.lookup("gemini-3.8-flash", on=DAY_ANTHROPIC)
+    meta = {"promptTokenCount": 1_000_000, "candidatesTokenCount": 0}
+    assert flash.cost(
+        normalize_usage({"usageMetadata": {**meta, "serviceTier": "unspecified"}})
+    ).total.amount == Decimal("0.75")
+    with pytest.raises(MissingRateError, match="flex"):
+        flash.cost(normalize_usage({"usageMetadata": {**meta, "serviceTier": "flex"}}))
+
+
+def test_batch_flag_conflicts_with_reported_standard_tier() -> None:
+    opus = PriceCatalog.default().lookup("claude-opus-5-5", on=DAY_ANTHROPIC)
+    with pytest.raises(ValueError, match="batch=True"):
+        opus.cost(normalize_usage({**OPUS, "service_tier": "standard"}), batch=True)
+
+
+def test_geo_multiplier_not_on_per_request_and_validated() -> None:
+    sonnet = PriceCatalog.default().lookup("claude-sonnet-5-5", on=DAY_ANTHROPIC)
+    usage = normalize_usage(
+        {
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "inference_geo": "us",
+            "server_tool_use": {"web_search_requests": 3},
+        }
+    )
+    assert sonnet.cost(usage).total.amount == Decimal("0.03")
+    with pytest.raises(ValueError, match="global"):
+        synthetic_price("m", geo_multipliers={"global": Decimal("1.1")})
+    with pytest.raises(ValueError, match="> 0"):
+        synthetic_price("m", geo_multipliers={"us": Decimal(0)})
+    with pytest.raises(MissingRateError, match="Fast-Mode"):
+        synthetic_price("m").cost(normalize_usage({**OPUS, "speed": "fast"}))
+    loaded = PriceCatalog.from_mapping(
+        {
+            "price": [
+                {
+                    "provider": "a",
+                    "model": "b",
+                    "currency": "USD",
+                    "source": "s",
+                    "retrieved": "2026-01-01",
+                    "standard": {"input": 1, "output": 1},
+                    "fast": {"input": 2, "output": 2},
+                    "geo_multiplier": {"us": "1.1"},
+                }
+            ]
+        }
+    ).lookup("b", on=DAY_ANTHROPIC)
+    assert loaded.fast is not None and loaded.geo_multipliers["us"] == Decimal("1.1")

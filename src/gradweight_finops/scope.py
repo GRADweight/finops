@@ -16,8 +16,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
-from .money import Money
-
 __all__ = ["UNALLOCATED", "Scope", "TagPolicy", "merge_tags"]
 
 #: Gruppenname für Kosten ohne den gesuchten Tag bzw. Wert.
@@ -50,7 +48,6 @@ class Scope:
     name: str
     owner: str
     default_tags: Mapping[str, str] = field(default_factory=dict)
-    budget: Money | None = None
 
     def __post_init__(self) -> None:
         if not self.name.strip():

@@ -34,12 +34,14 @@ PROFILES = [
         residency=Residency.EU,
         max_sensitivity=Sensitivity.CONFIDENTIAL,
         quality={"zusammenfassung": 0.81},
+        context_window=128_000,
     ),
     ModelProfile(
         "m-lokal",
         residency=Residency.CH,
         max_sensitivity=Sensitivity.STRICTLY_CONFIDENTIAL,
         quality={"zusammenfassung": 0.78},
+        context_window=32_000,
     ),
     ModelProfile("m-chf", residency=None, max_sensitivity=Sensitivity.PUBLIC),
 ]
@@ -184,3 +186,20 @@ def test_explain_lists_every_candidate(router: Router) -> None:
         assert p.model in text
     assert d.chosen == "m-lokal"
     assert date(2026, 10, 20) == d.request.on
+
+
+def test_unknown_context_window_is_rejected(test_catalog: PriceCatalog, fx: FxRates) -> None:
+    # Früher: fehlendes context_window wurde zugelassen (50 Mio. Token -> «Gewählt»).
+    profile = ModelProfile("m-klein", residency=Residency.CH, max_sensitivity=Sensitivity.INTERNAL)
+    r = Router(test_catalog, [profile], ResidencyPolicy.example(), fx=fx)
+    d = r.route(req(Sensitivity.PUBLIC, input_tokens=50_000_000))
+    assert d.denied
+    assert "Kontextfenster unbekannt" in d.explain()
+    known = ModelProfile(
+        "m-klein", residency=Residency.CH, max_sensitivity=Sensitivity.INTERNAL, context_window=1000
+    )
+    r2 = Router(test_catalog, [known], ResidencyPolicy.example(), fx=fx)
+    assert (
+        r2.route(req(Sensitivity.PUBLIC, input_tokens=100, expected_output_tokens=100)).chosen
+        == "m-klein"
+    )

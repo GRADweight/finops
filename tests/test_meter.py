@@ -155,3 +155,43 @@ def test_timestamp_rules_and_prefix(test_catalog: PriceCatalog) -> None:
     with pytest.raises(FxError):
         meter.convert(Money(Decimal(1), "CHF"), "USD")
     assert len(meter.records) == 2
+
+
+def test_record_is_atomic(test_catalog: PriceCatalog, fx: FxRates) -> None:
+    # Früher: Budget belastet, dann ValueError wegen ungültiger Tags, 0 Records.
+    budgets = BudgetRegistry().add(Budget("ki", Money(Decimal("100"), "USD")))
+    meter = CostMeter(test_catalog, reporting_currency="USD", budgets=budgets)
+    with pytest.raises(ValueError, match="String"):
+        meter.record(
+            "m-gross",
+            {"prompt_tokens": 200_000, "completion_tokens": 0},
+            timestamp=TS,
+            budget="ki",
+            tags={"team": 5},
+        )  # type: ignore[dict-item]
+    assert budgets.get("ki").spent.amount == 0
+    assert meter.records == ()
+    chf_budget = BudgetRegistry().add(Budget("chf", Money(Decimal("100"), "CHF")))
+    no_fx = CostMeter(test_catalog, reporting_currency="USD", budgets=chf_budget)
+    with pytest.raises(FxError):
+        no_fx.record(
+            "m-gross", {"prompt_tokens": 10, "completion_tokens": 0}, timestamp=TS, budget="chf"
+        )
+    assert chf_budget.get("chf").spent.amount == 0
+    assert no_fx.records == ()
+
+
+def test_batch_flag_follows_reported_service_tier(test_catalog: PriceCatalog) -> None:
+    meter = CostMeter(test_catalog, reporting_currency="USD")
+    rec = meter.record(
+        "m-klein",
+        {
+            "input_tokens": 1_000_000,
+            "output_tokens": 0,
+            "cache_read_input_tokens": 0,
+            "service_tier": "batch",
+        },
+        timestamp=TS,
+    )
+    assert rec.batch is True
+    assert rec.reporting.amount == Decimal("0.25")

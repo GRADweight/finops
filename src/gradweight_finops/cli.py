@@ -13,7 +13,7 @@ import os
 import sys
 from collections.abc import Sequence
 from datetime import date, datetime, timezone
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 
@@ -154,9 +154,55 @@ def _read_series(path: str) -> tuple[list[date], list[Decimal]]:
         if reader.fieldnames is None or not {"date", "cost"} <= set(reader.fieldnames):
             raise _CliError(f"{path}: Spalten 'date' und 'cost' erwartet")
         for row in reader:
-            days.append(date.fromisoformat(row["date"]))
-            values.append(Decimal(row["cost"]))
+            line = reader.line_num
+            try:
+                days.append(date.fromisoformat(row["date"] or ""))
+                values.append(_decimal(row["cost"] or "", "cost"))
+            except ValueError as exc:
+                raise _CliError(f"{path}, Zeile {line}: {exc}") from None
     return days, values
+
+
+def _decimal(text: str, what: str) -> Decimal:
+    try:
+        value = Decimal(text.strip())
+    except InvalidOperation:
+        raise ValueError(f"{what}: {text!r} ist keine Zahl") from None
+    if not value.is_finite():
+        raise ValueError(f"{what}: {text!r} ist nicht endlich")
+    return value
+
+
+def _decimal_arg(text: str) -> Decimal:
+    """argparse-Typ: Fehler führen zu Exit-Code 2 mit Meldung."""
+    try:
+        return _decimal(text, "Wert")
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
+
+
+def _quality_file(path: str) -> tuple[dict[str, float], dict[tuple[str, str], float]]:
+    """Liest {"min_quality": {aufgabe: wert}, "quality": {aufgabe: {modell: wert}}}."""
+    raw = _read_json(path)
+    if not isinstance(raw, dict):
+        raise _CliError(f"{path}: JSON-Objekt mit min_quality und quality erwartet")
+    min_raw, q_raw = raw.get("min_quality", {}), raw.get("quality", {})
+    if not isinstance(min_raw, dict) or not isinstance(q_raw, dict):
+        raise _CliError(f"{path}: min_quality und quality müssen Objekte sein")
+
+    def score(value: object, where: str) -> float:
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+            raise _CliError(f"{path}: {where} muss eine Zahl zwischen 0 und 1 sein, ist {value!r}")
+        return float(value)
+
+    min_quality = {str(k): score(v, f"min_quality.{k}") for k, v in min_raw.items()}
+    quality: dict[tuple[str, str], float] = {}
+    for task, models in q_raw.items():
+        if not isinstance(models, dict):
+            raise _CliError(f"{path}: quality.{task} muss ein Objekt sein")
+        for model, value in models.items():
+            quality[(str(task), str(model))] = score(value, f"quality.{task}.{model}")
+    return min_quality, quality
 
 
 def cmd_anomalies(args: argparse.Namespace) -> int:
@@ -190,7 +236,7 @@ def cmd_forecast(args: argparse.Namespace) -> int:
     for a in fc.assumptions:
         print(f"Annahme: {a}")
     if args.limit is not None:
-        status = fc.status(Decimal(args.limit))
+        status = fc.status(args.limit)
         print(f"Status gegenüber Limit {args.limit}: {status.name}")
         return 1 if status.value >= 1 else 0
     return 0
@@ -217,11 +263,7 @@ def cmd_savings(args: argparse.Namespace) -> int:
     quality: dict[tuple[str, str], float] = {}
     min_quality: dict[str, float] = {}
     if args.quality:
-        raw = _read_json(args.quality)
-        min_quality = {str(k): float(v) for k, v in raw.get("min_quality", {}).items()}
-        for task, models in raw.get("quality", {}).items():
-            for model, score in models.items():
-                quality[(str(task), str(model))] = float(score)
+        min_quality, quality = _quality_file(args.quality)
     report = analyze_savings(
         meter.records,
         meter.catalog,
@@ -314,7 +356,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--start", required=True)
     p.add_argument("--end", required=True)
     p.add_argument("--method", choices=["run_rate", "linear", "weekday"], default="run_rate")
-    p.add_argument("--limit", help="Budget zum Vergleich")
+    p.add_argument("--limit", type=_decimal_arg, help="Budget zum Vergleich")
     p.set_defaults(func=cmd_forecast)
 
     for name, func, helptext in (
@@ -361,6 +403,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         UsageLogError,
         OSError,
         ValueError,
+        ArithmeticError,
     ) as exc:
         print(f"Fehler: {exc}", file=sys.stderr)
         return 2

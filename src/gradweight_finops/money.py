@@ -20,6 +20,8 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Context, Decimal, InvalidOperation, localcontext
 
+from .iso4217 import CURRENT_CODES
+
 __all__ = [
     "CENT",
     "CurrencyMismatchError",
@@ -27,6 +29,7 @@ __all__ = [
     "allocate",
     "check_currency",
     "round_money",
+    "round_preserving_sum",
     "to_decimal",
 ]
 
@@ -43,9 +46,11 @@ class CurrencyMismatchError(ValueError):
 
 
 def check_currency(code: str) -> str:
-    """Prüft einen ISO-4217-Code (drei Grossbuchstaben) und gibt ihn zurück."""
+    """Prüft einen aktuellen ISO-4217-Code (Liste A.1) und gibt ihn zurück."""
     if not isinstance(code, str) or not _CURRENCY_RE.match(code):
         raise ValueError(f"Ungültiger Währungscode {code!r} (erwartet z. B. 'CHF')")
+    if code not in CURRENT_CODES:
+        raise ValueError(f"Währungscode {code!r} ist kein aktueller ISO-4217-Code (Liste A.1)")
     return code
 
 
@@ -93,9 +98,9 @@ class Money:
     def __post_init__(self) -> None:
         check_currency(self.currency)
         raw: object = self.amount
-        if not isinstance(raw, Decimal):
-            # Bequemlichkeit für int/str-Eingaben; float über die Dezimaldarstellung.
-            object.__setattr__(self, "amount", to_decimal(raw, field="amount"))
+        # Auch Decimal läuft durch to_decimal: NaN und Unendlich werden abgelehnt.
+        # int/str-Eingaben werden umgewandelt, float über die Dezimaldarstellung.
+        object.__setattr__(self, "amount", to_decimal(raw, field="amount"))
 
     @classmethod
     def zero(cls, currency: str) -> Money:
@@ -173,3 +178,26 @@ def allocate(
         for key in order[:remaining]:
             floors[key] += 1
         return {k: (sign * floors[k] * step).quantize(step) for k in weights}
+
+
+def round_preserving_sum(values: Mapping[str, Decimal], step: Decimal = CENT) -> dict[str, Decimal]:
+    """Rundet Einzelbeträge so, dass ihre Summe dem gerundeten Total entspricht.
+
+    Jeder Betrag wird auf `step` abgerundet; die fehlenden Einheiten erhalten die
+    Positionen mit dem grössten Rest (bei Gleichstand die frühere). Funktioniert
+    auch mit negativen Beträgen (z. B. Gutschriften).
+    """
+    if step <= 0:
+        raise ValueError("step muss > 0 sein")
+    with localcontext(_CTX):
+        total = round_money(sum(values.values(), Decimal(0)), step)
+        floors = {
+            k: (v / step).to_integral_value(rounding="ROUND_FLOOR") * step
+            for k, v in values.items()
+        }
+        units = int(((total - sum(floors.values(), Decimal(0))) / step).to_integral_value())
+        keys = list(values)
+        order = sorted(keys, key=lambda k: (-(values[k] - floors[k]), keys.index(k)))
+        for key in order[:units]:
+            floors[key] += step
+        return {k: floors[k].quantize(step) for k in keys}

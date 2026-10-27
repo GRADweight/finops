@@ -46,6 +46,35 @@ def _parse_ts(value: object, line: int) -> datetime:
     return ts
 
 
+_TYPES: dict[str, tuple[type, ...]] = {
+    "model": (str,),
+    "usage": (dict,),
+    "provider": (str,),
+    "format": (str,),
+    "tags": (dict,),
+    "task_class": (str,),
+    "prefix_hash": (str,),
+    "interactive": (bool,),
+    "batch": (bool,),
+    "prefix_tokens": (int,),
+}
+_TYPE_NAMES = {str: "Text", dict: "Objekt", bool: "true/false", int: "ganze Zahl"}
+
+
+def _check_types(obj: Mapping[str, Any], line: int) -> None:
+    """Strikte JSON-Typen: z. B. ``"batch": "false"`` ist ein Fehler, kein Batch."""
+    for key, types in _TYPES.items():
+        value = obj.get(key)
+        if value is None and key not in ("model", "usage"):
+            continue
+        is_bool = isinstance(value, bool)
+        if not isinstance(value, types) or (is_bool and bool not in types):
+            expected = " oder ".join(_TYPE_NAMES[t] for t in types)
+            raise UsageLogError(f"Zeile {line}: {key!r} muss {expected} sein, ist {value!r}")
+    if not obj["model"]:
+        raise UsageLogError(f"Zeile {line}: 'model' ist leer")
+
+
 def iter_usage_log(path: str | Path) -> Iterator[tuple[int, Mapping[str, Any]]]:
     """Liefert (Zeilennummer, Objekt) je nicht-leerer Zeile."""
     with Path(path).open(encoding="utf-8") as handle:
@@ -64,6 +93,7 @@ def iter_usage_log(path: str | Path) -> Iterator[tuple[int, Mapping[str, Any]]]:
             for key in ("timestamp", "model", "usage"):
                 if key not in obj:
                     raise UsageLogError(f"Zeile {line_no}: Pflichtfeld {key!r} fehlt")
+            _check_types(obj, line_no)
             yield line_no, obj
 
 

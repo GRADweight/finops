@@ -24,6 +24,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Office/Business :: Financial :: Accounting",
     "Typing :: Typed",
 ]
@@ -59,10 +60,13 @@ packages = ["src/gradweight_finops"]
 include = [
     "src/gradweight_finops",
     "tests",
+    "docs",
     "examples",
     "scripts",
     "README.md",
     "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
     "LICENSE",
 ]
 

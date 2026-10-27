@@ -51,12 +51,13 @@ Scope «KI» ab.
 
 ## Installation
 
-Python 3.10 bis 3.13. Das Paket ist nicht auf PyPI veröffentlicht; Installation
-aus dem Repository:
+Python 3.10 bis 3.14. Nicht auf PyPI, noch ohne Release-Tag: Diese Fassung
+liegt bis zur Übernahme in `main` auf dem Branch `feat/qualitaet` (nach einem
+Release den Tag angeben, z. B. `@v0.4.0`):
 
 ```bash
-pip install "gradweight-finops @ git+https://github.com/GRADweight/finops"
-pip install "gradweight-finops[parquet] @ git+https://github.com/GRADweight/finops"  # FOCUS aus Parquet
+pip install "gradweight-finops @ git+https://github.com/GRADweight/finops@feat/qualitaet"
+pip install "gradweight-finops[parquet] @ git+https://github.com/GRADweight/finops@feat/qualitaet"
 ```
 
 Import-Name `gradweight_finops`, Kommandozeile `gradweight-finops` oder
@@ -163,9 +164,16 @@ gradweight_finops.usage.UsageShapeError: Mehrdeutige Usage {input_tokens, output
 
 ```
 
-Die Testfixtures stammen aus der offiziellen Dokumentation bzw. den
-offiziellen SDKs der Anbieter; jede Fixture nennt ihre Quelle
-(`tests/fixtures/provider_usage.py`).
+Von den 14 Testfixtures (`tests/fixtures/provider_usage.py`) sind 9 wörtlich
+aus offizieller Dokumentation oder offiziellen SDKs übernommen; 5 sind nach den
+dort beschriebenen Feldern konstruiert oder ergänzt und so gekennzeichnet. Jede
+Fixture nennt ihre Quelle.
+
+Tarif (`service_tier`), Fast Mode (`speed`) und Verarbeitungsort
+(`inference_geo`) werden mitgelesen und nur bepreist, wenn der Katalog sie
+belegt; `flex`, `priority` oder `scale` führen zu `MissingRateError` statt zu
+einem falschen Standardpreis. Bei OpenAI steht `service_tier` in der Antwort,
+nicht in `usage`.
 
 ## Preise
 
@@ -196,7 +204,8 @@ Mitgeliefert sind nur Einträge, die an der Quelle eindeutig ablesbar waren:
 
 USD je 1M Token, Standard-Tarif; Cache-Schreibpreise je Lebensdauer,
 Batch-Preise und der Preis der Anthropic-Websuche (0.01 USD je Suche) stehen in
-der Datei. Stufen nach Prompt-Länge (`PromptTier`) gelten für den ganzen
+der Datei, ebenso Anthropic Fast Mode und der Faktor 1.1 für
+`inference_geo="us"`. Stufen nach Prompt-Länge (`PromptTier`) gelten für den ganzen
 Aufruf: Bei `claude-haiku-5-5` kostet ein Aufruf mit mehr als 100'000
 Eingabe-Token (inklusive Cache lesen und schreiben) in allen Buckets den
 höheren Preis. **Listenpreise ändern sich.** Vor jeder Abrechnung die Quellen
@@ -295,7 +304,7 @@ Analysiert werden Tageskosten (`CostMeter.daily_costs()` oder CSV
 | `mad` | Median der letzten 14 Tage ohne den aktuellen | max(1.4826·MAD, 5 % des Medians, `abs_floor`) | Schwelle 3.5 |
 | `weekday` | Median desselben Wochentags der letzten 4 Wochen | max(1.4826·MAD, 10 % des Medians, `abs_floor`) | Schwelle 3.5 |
 | `ewma` | Exponentiell gewichteter Mittelwert, alpha 0.3 | max(EW-Standardabweichung, 5 % des Mittels) | Schwelle 3.5 |
-| `step` | Vorwert | Sprung relativ ≥ 50 % **und** absolut ≥ `absolute` | Vorwert 0 zählt als unendlich |
+| `step` | Vorwert | Sprung relativ ≥ 50 % **und** absolut ≥ `absolute` (Standard 0: nur relativ) | Vorwert 0 zählt als unendlich |
 
 Schweregrade sind geordnet (LOW < MEDIUM < HIGH ab dem 1-, 1.5- bzw.
 3-Fachen der Schwelle). Die Untergrenze der Skala verhindert, dass eine
@@ -343,10 +352,12 @@ prüft eine geschätzte Ausgabe vor dem Aufruf.
 
 ## Router
 
-Der Router wählt das günstigste Modell, das **alle** Prüfungen besteht, und
-lehnt ab, wenn eine Angabe fehlt: Profil, Datenstandort (CH, EU, US), Freigabe
-für die Schutzstufe (öffentlich, intern, vertraulich, streng vertraulich),
-gemessene Qualität je Aufgabe, Kontextfenster, Preis und Kostenobergrenze.
+Der Router wählt das günstigste Modell, das **alle** Prüfungen besteht. Er
+lehnt ab, wenn Profil, Datenstandort (CH, EU, US), Freigabe für die
+Schutzstufe (öffentlich, intern, vertraulich, streng vertraulich),
+Kontextfenster oder Preis fehlen. Mindestqualität und Kostenobergrenze prüft er,
+wenn die Anfrage sie verlangt; fehlt dann die Qualitätsmessung für die
+Aufgabe, lehnt er ebenfalls ab.
 
 ```pycon
 >>> from gradweight_finops import (
@@ -365,12 +376,14 @@ gemessene Qualität je Aufgabe, Kontextfenster, Preis und Kostenobergrenze.
 ...             residency=Residency.US,
 ...             max_sensitivity=Sensitivity.INTERNAL,
 ...             quality={"zusammenfassung": 0.90},
+...             context_window=128_000,
 ...         ),
 ...         ModelProfile(
 ...             "gemini-3.8-flash",
 ...             residency=Residency.EU,
 ...             max_sensitivity=Sensitivity.CONFIDENTIAL,
 ...             quality={"zusammenfassung": 0.86},
+...             context_window=128_000,
 ...         ),
 ...     ],
 ...     ResidencyPolicy.example(),
@@ -393,12 +406,12 @@ Gewählt: gemini-3.8-flash (günstigstes zulässiges Modell)
 
 ```
 
-Die Qualitätswerte im Beispiel sind erfunden; in der Praxis stammen sie aus
-einer eigenen Evaluation je Aufgabe. `ResidencyPolicy.example()` ist eine
-Beispielpolitik (vertraulich: CH oder EU,
-streng vertraulich: nur CH), keine Rechtsberatung; welche Daten wohin dürfen,
-entscheidet das Unternehmen, etwa im Rahmen des revDSG und der
-Auftragsbearbeitungsverträge.
+Alle Profilwerte im Beispiel (Standort, Freigabe, Qualität, Kontextfenster)
+sind erfunden, nicht Eigenschaften der genannten Modelle. In der Praxis stammen
+sie aus Verträgen und eigener Evaluation. `ResidencyPolicy.example()` ist eine
+Beispielpolitik, keine Rechtsberatung; welche Daten wohin dürfen, entscheidet
+das Unternehmen, etwa nach dem Datenschutzgesetz (DSG, revidiert in Kraft seit
+1.9.2023).
 
 ## Sparanalyse
 
@@ -438,8 +451,8 @@ Exit-Codes: 0 in Ordnung, 1 Befund, 2 Eingabefehler.
 
 ## FinOps-Bench
 
-`gradweight-finops bench` führt 46 deterministische Fälle in 10 Kategorien
-aus, jeder mit nachgerechneter Begründung; 7 Fälle sichern frühere Fehler ab.
+`gradweight-finops bench` führt 52 deterministische Fälle in 10 Kategorien
+aus, jeder mit nachgerechneter Begründung; 9 Fälle sichern frühere Fehler ab.
 Die Baseline speichert je Fall einen Fingerabdruck des Ergebnisses: Jede
 Änderung eines Ergebnisses lässt die Tests scheitern, bis die Baseline bewusst
 mit `scripts/make_baseline.py` neu geschrieben wird.
@@ -447,10 +460,11 @@ mit `scripts/make_baseline.py` neu geschrieben wird.
 ## Grenzen
 
 - **Preise:** nur die oben gelisteten Listenpreise, ohne Rabatte, ohne
-  OpenAI-Langkontext-Tarife, Regional- und Datenresidenz-Aufschläge, Fast
-  Mode, Audio- und Bildtarife (Audio-Token führen zu einem Fehler) und ohne
-  Speicherkosten für Kontext-Caches. Anthropic-Batch-Preise für Cache-Token
-  sind nicht tabelliert und fehlen (Fehler statt Schätzung). Keine
+  OpenAI-Langkontext-Tarife und OpenAI-Aufschläge für Regional Processing,
+  ohne Tarife `flex`, `priority` und `scale` (Fehler statt Standardpreis),
+  ohne Audio- und Bildtarife (Audio-Token führen zu einem Fehler) und ohne
+  Speicherkosten für Kontext-Caches. Anthropic-Batch- und Fast-Mode-Preise für
+  Cache-Token sind nicht tabelliert und fehlen (Fehler statt Schätzung). Keine
   automatische Aktualisierung.
 - **Usage:** Die Behandlung von Gemini `toolUsePromptTokenCount` als normale
   Eingabe und von OpenAI `cache_write_tokens` im Chat-Format als Teil von

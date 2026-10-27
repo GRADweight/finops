@@ -183,7 +183,7 @@
    "id": "u-06",
    "category": "usage",
    "kind": "normalize",
-   "note": "Anthropic mit cache_creation-Aufteilung (5m/1h), Beispiel aus dem offiziellen SDK.",
+   "note": "Anthropic mit cache_creation-Aufteilung (5m/1h), Beispiel aus dem offiziellen SDK. Die Usage meldet service_tier=standard.",
    "input": {
     "usage": {
      "input_tokens": 10,
@@ -212,7 +212,8 @@
     "audio_output": 0,
     "request_units": {},
     "total_input": 15,
-    "total_output": 5
+    "total_output": 5,
+    "service_tier": "standard"
    }
   },
   {
@@ -392,6 +393,48 @@
    }
   },
   {
+   "id": "u-14",
+   "category": "usage",
+   "kind": "normalize",
+   "note": "OpenAI meldet service_tier auf Ebene der Antwort; die Normalisierung übernimmt ihn.",
+   "input": {
+    "usage": {
+     "object": "chat.completion",
+     "service_tier": "priority",
+     "usage": {
+      "prompt_tokens": 19,
+      "completion_tokens": 10,
+      "total_tokens": 29,
+      "prompt_tokens_details": {
+       "cached_tokens": 0,
+       "audio_tokens": 0
+      },
+      "completion_tokens_details": {
+       "reasoning_tokens": 0,
+       "audio_tokens": 0,
+       "accepted_prediction_tokens": 0,
+       "rejected_prediction_tokens": 0
+      }
+     }
+    }
+   },
+   "expect": {
+    "format": "openai_chat",
+    "input_uncached": 19,
+    "cache_read": 0,
+    "cache_write": 0,
+    "cache_write_by_ttl": {},
+    "output": 10,
+    "reasoning": 0,
+    "audio_input": 0,
+    "audio_output": 0,
+    "request_units": {},
+    "total_input": 19,
+    "total_output": 10,
+    "service_tier": "priority"
+   }
+  },
+  {
    "id": "p-01",
    "category": "pricing",
    "kind": "cost",
@@ -548,6 +591,96 @@
    "expect": {
     "total": "0.0300005",
     "currency": "USD"
+   }
+  },
+  {
+   "id": "p-08",
+   "category": "pricing",
+   "kind": "cost",
+   "regression": "speed=fast wurde ignoriert und zum Standardpreis abgerechnet",
+   "note": "claude-opus-5-5 im Fast Mode: 1M Input zu 8 USD statt 4 USD.",
+   "input": {
+    "model": "claude-opus-5-5",
+    "on": "2026-10-27",
+    "usage": {
+     "input_tokens": 1000000,
+     "output_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "speed": "fast"
+    }
+   },
+   "expect": {
+    "total": "8",
+    "currency": "USD"
+   }
+  },
+  {
+   "id": "p-09",
+   "category": "pricing",
+   "kind": "cost",
+   "note": "claude-opus-5-5 mit inference_geo=us: Faktor 1.1 auf alle Token-Preise, 1M Input = 4.40 USD.",
+   "input": {
+    "model": "claude-opus-5-5",
+    "on": "2026-10-27",
+    "usage": {
+     "input_tokens": 1000000,
+     "output_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "inference_geo": "us"
+    }
+   },
+   "expect": {
+    "total": "4.4",
+    "currency": "USD"
+   }
+  },
+  {
+   "id": "p-10",
+   "category": "pricing",
+   "kind": "cost",
+   "note": "Anthropic meldet service_tier=batch: Batch-Preis 2 USD je 1M Input, auch ohne batch=True.",
+   "input": {
+    "model": "claude-opus-5-5",
+    "on": "2026-10-27",
+    "usage": {
+     "input_tokens": 1000000,
+     "output_tokens": 0,
+     "cache_read_input_tokens": 0,
+     "service_tier": "batch"
+    }
+   },
+   "expect": {
+    "total": "2",
+    "currency": "USD"
+   }
+  },
+  {
+   "id": "p-11",
+   "category": "pricing",
+   "kind": "cost",
+   "note": "OpenAI-Antwort mit service_tier=flex: Flex-Preis nicht im Katalog, daher Fehler statt Standardpreis.",
+   "input": {
+    "model": "gpt-6.1-sol",
+    "on": "2026-10-27",
+    "usage": {
+     "object": "response",
+     "service_tier": "flex",
+     "usage": {
+      "input_tokens": 75,
+      "input_tokens_details": {
+       "cached_tokens": 0
+      },
+      "output_tokens": 1186,
+      "output_tokens_details": {
+       "reasoning_tokens": 1024
+      },
+      "total_tokens": 1261
+     }
+    }
+   },
+   "expect": {
+    "error": "MissingRateError",
+    "contains": "service_tier='flex'"
    }
   },
   {
@@ -870,7 +1003,8 @@
       "max_sensitivity": "INTERNAL",
       "quality": {
        "qa": 0.9
-      }
+      },
+      "context_window": 200000
      },
      {
       "model": "cloud-eu",
@@ -878,7 +1012,8 @@
       "max_sensitivity": "CONFIDENTIAL",
       "quality": {
        "qa": 0.88
-      }
+      },
+      "context_window": 200000
      },
      {
       "model": "lokal-ch",
@@ -886,7 +1021,8 @@
       "max_sensitivity": "STRICTLY_CONFIDENTIAL",
       "quality": {
        "qa": 0.7
-      }
+      },
+      "context_window": 200000
      }
     ],
     "task_class": "qa",
@@ -951,7 +1087,8 @@
       "max_sensitivity": "INTERNAL",
       "quality": {
        "qa": 0.9
-      }
+      },
+      "context_window": 200000
      },
      {
       "model": "cloud-eu",
@@ -959,7 +1096,8 @@
       "max_sensitivity": "CONFIDENTIAL",
       "quality": {
        "qa": 0.88
-      }
+      },
+      "context_window": 200000
      },
      {
       "model": "lokal-ch",
@@ -967,7 +1105,8 @@
       "max_sensitivity": "STRICTLY_CONFIDENTIAL",
       "quality": {
        "qa": 0.7
-      }
+      },
+      "context_window": 200000
      }
     ],
     "task_class": "qa",
@@ -1029,7 +1168,8 @@
       "max_sensitivity": "INTERNAL",
       "quality": {
        "qa": 0.9
-      }
+      },
+      "context_window": 200000
      },
      {
       "model": "cloud-eu",
@@ -1037,7 +1177,8 @@
       "max_sensitivity": "CONFIDENTIAL",
       "quality": {
        "qa": 0.88
-      }
+      },
+      "context_window": 200000
      },
      {
       "model": "lokal-ch",
@@ -1045,7 +1186,8 @@
       "max_sensitivity": "STRICTLY_CONFIDENTIAL",
       "quality": {
        "qa": 0.7
-      }
+      },
+      "context_window": 200000
      }
     ],
     "task_class": "qa",
@@ -1108,7 +1250,8 @@
       "max_sensitivity": "INTERNAL",
       "quality": {
        "qa": 0.9
-      }
+      },
+      "context_window": 200000
      },
      {
       "model": "cloud-eu",
@@ -1116,7 +1259,8 @@
       "max_sensitivity": "CONFIDENTIAL",
       "quality": {
        "qa": 0.88
-      }
+      },
+      "context_window": 200000
      },
      {
       "model": "lokal-ch",
@@ -1124,7 +1268,8 @@
       "max_sensitivity": "STRICTLY_CONFIDENTIAL",
       "quality": {
        "qa": 0.7
-      }
+      },
+      "context_window": 200000
      }
     ],
     "task_class": "qa",
@@ -1143,6 +1288,88 @@
    "category": "routing",
    "kind": "route",
    "note": "Aufgabe ohne Qualitätsmessung bei verlangter Mindestqualität: Ablehnung.",
+   "input": {
+    "catalog": [
+     {
+      "provider": "bench",
+      "model": "cloud-us",
+      "currency": "USD",
+      "source": "https://example.invalid/bench",
+      "retrieved": "2026-10-01",
+      "standard": {
+       "input": "1.00",
+       "output": "4.00"
+      }
+     },
+     {
+      "provider": "bench",
+      "model": "cloud-eu",
+      "currency": "USD",
+      "source": "https://example.invalid/bench",
+      "retrieved": "2026-10-01",
+      "standard": {
+       "input": "3.00",
+       "output": "12.00"
+      }
+     },
+     {
+      "provider": "bench",
+      "model": "lokal-ch",
+      "currency": "USD",
+      "source": "https://example.invalid/bench",
+      "retrieved": "2026-10-01",
+      "standard": {
+       "input": "0",
+       "output": "0"
+      },
+      "local": true
+     }
+    ],
+    "profiles": [
+     {
+      "model": "cloud-us",
+      "residency": "US",
+      "max_sensitivity": "INTERNAL",
+      "quality": {
+       "qa": 0.9
+      },
+      "context_window": 200000
+     },
+     {
+      "model": "cloud-eu",
+      "residency": "EU",
+      "max_sensitivity": "CONFIDENTIAL",
+      "quality": {
+       "qa": 0.88
+      },
+      "context_window": 200000
+     },
+     {
+      "model": "lokal-ch",
+      "residency": "CH",
+      "max_sensitivity": "STRICTLY_CONFIDENTIAL",
+      "quality": {
+       "qa": 0.7
+      },
+      "context_window": 200000
+     }
+    ],
+    "task_class": "code",
+    "input_tokens": 1000,
+    "output_tokens": 200,
+    "on": "2026-10-20",
+    "sensitivity": "PUBLIC",
+    "min_quality": 0.5
+   },
+   "expect": {
+    "chosen": null
+   }
+  },
+  {
+   "id": "r-06",
+   "category": "routing",
+   "kind": "route",
+   "note": "Profil ohne Kontextfenster: Ablehnung (fail-closed), auch bei kleiner Anfrage.",
    "input": {
     "catalog": [
      {
@@ -1206,16 +1433,16 @@
       }
      }
     ],
-    "task_class": "code",
+    "task_class": "qa",
     "input_tokens": 1000,
     "output_tokens": 200,
     "on": "2026-10-20",
-    "sensitivity": "PUBLIC",
-    "min_quality": 0.5
+    "sensitivity": "PUBLIC"
    },
    "expect": {
     "chosen": null
-   }
+   },
+   "regression": "Profil ohne Kontextfenster wurde zugelassen"
   },
   {
    "id": "b-01",
