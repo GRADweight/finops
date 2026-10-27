@@ -71,6 +71,18 @@ def test_catalog_table_matches_catalog() -> None:
                 e.retrieved.isoformat(),
             )
         )
+        for tier in e.tiers:
+            actual.add(
+                (
+                    e.provider,
+                    e.model,
+                    f"{period}, Prompt > {tier.above} Token",
+                    tier.standard.input,
+                    tier.standard.cache_read,
+                    tier.standard.output,
+                    e.retrieved.isoformat(),
+                )
+            )
     assert documented == actual
 
 

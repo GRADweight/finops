@@ -12,7 +12,9 @@ Grundlegende Überarbeitung. Nicht rückwärtskompatibel.
   vergeben); Kommandozeile `gradweight-finops`, Python ab 3.10.
 - Geldbeträge durchgehend mit `Decimal` und expliziten Rundungsregeln.
 - Preiskatalog als TOML-Datei mit Quelle und Stand je Eintrag,
-  Gültigkeitsperioden, Cache-Schreibpreisen je Lebensdauer und Batch-Preisen.
+  Gültigkeitsperioden, Stufen nach Prompt-Länge, Cache-Schreibpreisen je
+  Lebensdauer, Batch-Preisen und Preisen je Anfrage (z. B. Websuche).
+  Enthalten: OpenAI, Google Gemini, Anthropic und Mistral.
 - Router entscheidet fail-closed mit Datenstandort und Schutzstufe und
   begründet jede Entscheidung.
 - Doku auf README und `docs/methoden.md` gekürzt; interne Dokumente entfernt.

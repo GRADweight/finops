@@ -30,6 +30,7 @@ from .pricing import (
     MissingRateError,
     ModelPrice,
     PriceCatalog,
+    PromptTier,
     Rates,
     UnknownModelError,
 )
@@ -63,6 +64,7 @@ __all__ = [
     "Money",
     "OutlookStatus",
     "PriceCatalog",
+    "PromptTier",
     "Rates",
     "Residency",
     "ResidencyPolicy",

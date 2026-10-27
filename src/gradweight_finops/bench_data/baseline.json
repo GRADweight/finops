@@ -90,6 +90,16 @@
   "digest": "499c40878a499f04b0ad7e2a9b4a40997c8ce54345d3fba61527d979eaed01e9"
  },
  {
+  "id": "p-06",
+  "passed": true,
+  "digest": "4ddb7b2f8475cc797e1283a865159dd958c637dae7a32dcd5758d0fa9fb6b005"
+ },
+ {
+  "id": "p-07",
+  "passed": true,
+  "digest": "18e4d2ea57e58b51b4b41dff5107917978d4c465b506ab8cd39e826917b53dc5"
+ },
+ {
   "id": "fx-01",
   "passed": true,
   "digest": "cdf8a3ce99145c80c579084f814b93d95a1c828752aa7713d3fad6e242c23bde"

@@ -33,7 +33,7 @@ from decimal import Decimal
 from .fx import FxRates
 from .meter import CallRecord
 from .money import Money, check_currency
-from .pricing import MissingRateError, ModelPrice, PriceCatalog, UnknownModelError
+from .pricing import MissingRateError, ModelPrice, PriceCatalog, Rates, UnknownModelError
 from .usage import Usage
 
 __all__ = ["Finding", "SavingsAssumptions", "SavingsReport", "analyze_savings"]
@@ -147,12 +147,14 @@ class _Pricer:
         return self.to_currency(price.cost(usage, batch=batch).total)
 
 
-def _write_premium(price: ModelPrice, prefix: int, pricer: _Pricer) -> Money | None:
+def _write_premium(price: ModelPrice, rates: Rates, prefix: int, pricer: _Pricer) -> Money | None:
     """Mehrkosten, wenn das Präfix in den Cache geschrieben statt normal gelesen wird."""
     ttl = price.default_cache_ttl
-    if not ttl or ttl not in price.standard.cache_write:
+    if ttl is None and len(rates.cache_write) == 1:
+        ttl = next(iter(rates.cache_write))
+    if not ttl or ttl not in rates.cache_write:
         return None
-    delta = (price.standard.cache_write[ttl] - price.standard.input) * prefix / Decimal(1_000_000)
+    delta = (rates.cache_write[ttl] - rates.input) * prefix / Decimal(1_000_000)
     return pricer.to_currency(Money(delta, price.currency))
 
 
@@ -197,7 +199,7 @@ def _cache_findings(
             if prefix < a.min_cacheable_tokens:
                 continue
             price = pricer.price(rec)
-            rates = price.batch if rec.batch and price.batch else price.standard
+            rates, _ = price.rates_for(rec.usage.total_input, batch=rec.batch)
             if rates.cache_read is None:
                 notes.append(f"{model}: kein Cache-Lesepreis im Katalog, Caching nicht bewertet")
                 affected = 0
@@ -205,7 +207,7 @@ def _cache_findings(
             if not continuing:
                 # Beginn einer Folge: das Präfix würde (erneut) in den Cache geschrieben.
                 bursts += 1
-                extra = _write_premium(price, prefix, pricer)
+                extra = _write_premium(price, rates, prefix, pricer)
                 if extra is None:
                     notes.append(
                         f"{model}: kein Cache-Schreibpreis im Katalog, ohne Aufschlag bewertet"

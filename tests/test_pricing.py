@@ -10,11 +10,17 @@ from pathlib import Path
 import pytest
 
 from conftest import synthetic_price
-from fixtures.provider_usage import ANTHROPIC_CACHE_TTL, OPENAI_RESPONSES_CACHE_WRITE
+from fixtures.provider_usage import (
+    ANTHROPIC_CACHE_TTL,
+    ANTHROPIC_THINKING,
+    MISTRAL_CACHED,
+    OPENAI_RESPONSES_CACHE_WRITE,
+)
 from gradweight_finops import (
     MissingRateError,
     ModelPrice,
     PriceCatalog,
+    PromptTier,
     Rates,
     UnknownModelError,
     Usage,
@@ -32,7 +38,7 @@ def test_default_catalog_integrity() -> None:
     assert len(cat) >= 1
     for e in cat.entries:
         assert e.source.startswith("https://")
-        assert e.retrieved <= date(2026, 10, 26)
+        assert e.retrieved <= date(2026, 10, 27)
         assert e.currency == "USD"
         assert e.standard.input >= 0 and e.standard.output > 0
 
@@ -354,3 +360,116 @@ def test_model_price_validation() -> None:
     with pytest.raises(ValueError, match="leer"):
         synthetic_price("")
     assert synthetic_price("m", valid_from=date(2026, 2, 1)).valid_on(date(2026, 1, 1)) is False
+
+
+DAY_ANTHROPIC = date(2026, 10, 27)
+
+
+def test_anthropic_cache_ttl_and_web_search() -> None:
+    cat = PriceCatalog.default()
+    sonnet = cat.lookup("claude-sonnet-5-5", on=DAY_ANTHROPIC)
+    # 10 x 2 + 2 x 0.10 + 1 x 2.50 (5m) + 2 x 4 (1h) + 5 x 10 = 80.7 je 1M
+    assert sonnet.cost(normalize_usage(ANTHROPIC_CACHE_TTL)).total.amount == Decimal("0.0000807")
+    # 1200 x 2 + 50000 x 0.10 + 3000 x 10 (Thinking als Output) = 37400 je 1M, + 2 Suchen x 0.01
+    b = sonnet.cost(normalize_usage(ANTHROPIC_THINKING, format="anthropic"))
+    assert b.total.amount == Decimal("0.0574")
+    assert [ln.bucket for ln in b.lines][-1] == "web_search_requests"
+
+
+def test_anthropic_cache_write_without_breakdown_is_not_guessed() -> None:
+    opus = PriceCatalog.default().lookup("claude-opus-5-5", on=DAY_ANTHROPIC)
+    usage = normalize_usage(
+        {"input_tokens": 10, "output_tokens": 1, "cache_creation_input_tokens": 5}
+    )
+    with pytest.raises(MissingRateError, match="cache_write_unbekannt"):
+        opus.cost(usage)
+
+
+def test_anthropic_batch_with_cache_fails_loudly() -> None:
+    opus = PriceCatalog.default().lookup("claude-opus-5-5", on=DAY_ANTHROPIC)
+    assert opus.cost(u(inp=1_000_000, output=1_000_000), batch=True).total.amount == Decimal(12)
+    with pytest.raises(MissingRateError, match="cache_read"):
+        opus.cost(u(inp=10, cache_read=10), batch=True)
+
+
+@pytest.mark.parametrize(
+    ("prompt", "tier", "total"),
+    [
+        # 50'000 ungecacht + 50'000 Cache-Treffer + 1'000 Output, genau an der Schwelle
+        (100_000, "standard", "0.006"),
+        # ein Token mehr: alle Buckets zum Preis der Stufe
+        (100_001, "standard, Prompt > 100000 Token", "0.0300005"),
+    ],
+)
+def test_haiku_prompt_length_tier(prompt: int, tier: str, total: str) -> None:
+    haiku = PriceCatalog.default().lookup("claude-haiku-5-5", on=DAY_ANTHROPIC)
+    usage = normalize_usage(
+        {
+            "input_tokens": prompt - 50_000,
+            "cache_read_input_tokens": 50_000,
+            "cache_creation_input_tokens": 0,
+            "output_tokens": 1000,
+        }
+    )
+    b = haiku.cost(usage)
+    assert b.tier == tier
+    assert b.total.amount == Decimal(total)
+    batch = haiku.cost(u(inp=prompt, output=1000), batch=True)
+    assert batch.tier.startswith("batch")
+
+
+def test_mistral_cached_cost() -> None:
+    small = PriceCatalog.default().lookup("mistral-small-2603", on=DAY_ANTHROPIC)
+    # 8 x 0.15 + 12 x 0.015 + 5 x 0.6 = 4.38 je 1M
+    assert small.cost(normalize_usage(MISTRAL_CACHED, format="mistral")).total.amount == Decimal(
+        "0.00000438"
+    )
+    with pytest.raises(MissingRateError, match="Batch"):
+        small.cost(u(inp=1), batch=True)
+
+
+def test_tier_validation_and_parsing() -> None:
+    rates = Rates(input=Decimal(1), output=Decimal(1))
+    for bad in (0, -5, True):
+        with pytest.raises(ValueError, match="above"):
+            PromptTier(above=bad, standard=rates)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="aufsteigend"):
+        synthetic_price("m", tiers=(PromptTier(200, rates), PromptTier(100, rates)))
+    with pytest.raises(ValueError, match="aufsteigend"):
+        synthetic_price("m", tiers=(PromptTier(100, rates), PromptTier(100, rates)))
+    base = {
+        "provider": "a",
+        "model": "b",
+        "currency": "USD",
+        "source": "s",
+        "retrieved": "2026-01-01",
+        "standard": {"input": 1, "output": 1},
+    }
+    two = PriceCatalog.from_mapping(
+        {
+            "price": [
+                {
+                    **base,
+                    "tier": [
+                        {"above": 10, "standard": {"input": 2, "output": 2}},
+                        {
+                            "above": 20,
+                            "standard": {"input": 3, "output": 3},
+                            "batch": {"input": 1, "output": 1},
+                        },
+                    ],
+                }
+            ]
+        }
+    ).lookup("b", on=date(2026, 1, 1))
+    assert two.rates_for(10)[0].input == 1
+    assert two.rates_for(11)[0].input == 2
+    assert two.rates_for(21) == (two.tiers[1].standard, "standard, Prompt > 20 Token")
+    with pytest.raises(MissingRateError, match="Prompt > 10"):
+        two.rates_for(15, batch=True)
+    for tier, message in (
+        ({"above": 10}, "braucht"),
+        ({"above": 10, "standard": {"input": 1, "output": 1}, "x": 1}, "unbekannte"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            PriceCatalog.from_mapping({"price": [{**base, "tier": [tier]}]})

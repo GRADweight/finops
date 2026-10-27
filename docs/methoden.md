@@ -49,8 +49,20 @@ verteilt mit der Methode des grössten Restes, damit die Summe der Anteile dem
 gerundeten Total entspricht. Ein Preis ist an eine Gültigkeitsperiode gebunden;
 massgebend ist das UTC-Datum des Aufrufs.
 
-Preisquellen: https://developers.openai.com/api/docs/pricing,
-https://ai.google.dev/gemini-api/docs/pricing. Wechselkurse im Beispiel:
+Stufen nach Prompt-Länge: Massgebend ist die gesamte Eingabe eines Aufrufs
+(`input_uncached + cache_read + cache_write`); liegt sie strikt über der
+Schwelle, gelten für alle Buckets die Preise der Stufe. So beschreibt Anthropic
+die Regel für Claude Haiku 5.5 («A request's prompt length counts all of its
+input tokens, including cache reads and cache writes»).
+
+Preisquellen (je zwei übereinstimmende Lesungen):
+https://developers.openai.com/api/docs/pricing,
+https://ai.google.dev/gemini-api/docs/pricing,
+https://platform.claude.com/docs/en/about-claude/pricing (API-IDs:
+https://platform.claude.com/docs/about-claude/models/overview),
+https://docs.mistral.ai/inference/pricing (API-Namen:
+https://docs.mistral.ai/models/model-cards/mistral-medium-3-5-26-04,
+https://docs.mistral.ai/models/mistral-small-4-0-26-03). Wechselkurse im Beispiel:
 EZB-Referenzkurse vom 1.7.2026,
 https://www.ecb.europa.eu/stats/exchange/eurofxref/shared/pdf/2026/07/20260701.pdf.
 

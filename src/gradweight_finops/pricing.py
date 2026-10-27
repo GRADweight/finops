@@ -12,6 +12,9 @@ Abrechnungsregeln in `ModelPrice.cost`:
   ``cache_write`` zum Cache-Schreibpreis der jeweiligen Lebensdauer (TTL).
 * ``reasoning`` zum Reasoning-Preis, falls hinterlegt, sonst zum
   Output-Preis (so rechnen OpenAI, Anthropic und Google ab).
+* Stufen nach Prompt-Länge (`PromptTier`): Übersteigt die gesamte Eingabe
+  eines Aufrufs (ungecacht + Cache lesen + Cache schreiben) die Schwelle,
+  gelten für **alle** Buckets dieses Aufrufs die Preise der Stufe.
 * Fehlt für einen Bucket mit Token > 0 der Preis, ist das ein Fehler
   (`MissingRateError`), nie ein stiller Nullbetrag.
 * Beträge bleiben ungerundet; gerundet wird erst im Bericht.
@@ -45,6 +48,7 @@ __all__ = [
     "MissingRateError",
     "ModelPrice",
     "PriceCatalog",
+    "PromptTier",
     "Rates",
     "UnknownModelError",
 ]
@@ -184,6 +188,32 @@ class CostBreakdown:
         }
 
 
+@dataclass(frozen=True)
+class PromptTier:
+    """Preise für Aufrufe, deren gesamte Eingabe `above` Token übersteigt (strikt grösser)."""
+
+    above: int
+    standard: Rates
+    batch: Rates | None = None
+
+    def __post_init__(self) -> None:
+        if isinstance(self.above, bool) or not isinstance(self.above, int) or self.above <= 0:
+            raise ValueError(f"Stufe: above muss eine positive ganze Zahl sein ({self.above!r})")
+
+    @classmethod
+    def from_mapping(cls, raw: Mapping[str, Any], where: str) -> PromptTier:
+        unknown = set(raw) - {"above", "standard", "batch"}
+        if unknown:
+            raise ValueError(f"{where}: unbekannte Felder {sorted(unknown)}")
+        if "above" not in raw or "standard" not in raw:
+            raise ValueError(f"{where}: Stufe braucht 'above' und 'standard'")
+        return cls(
+            above=raw["above"],
+            standard=Rates.from_mapping(raw["standard"], f"{where}.standard"),
+            batch=Rates.from_mapping(raw["batch"], f"{where}.batch") if raw.get("batch") else None,
+        )
+
+
 def _parse_date(value: object, where: str) -> date | None:
     if value is None:
         return None
@@ -218,9 +248,13 @@ class ModelPrice:
     aliases: tuple[str, ...] = ()
     local: bool = False
     notes: str = ""
+    tiers: tuple[PromptTier, ...] = ()
 
     def __post_init__(self) -> None:
         check_currency(self.currency)
+        thresholds = [t.above for t in self.tiers]
+        if thresholds != sorted(set(thresholds)):
+            raise ValueError(f"{self.model}: Stufen müssen aufsteigend und eindeutig sein")
         if not self.provider or not self.model:
             raise ValueError("provider und model dürfen nicht leer sein")
         if not self.source.strip():
@@ -244,14 +278,22 @@ class ModelPrice:
     def names(self) -> tuple[str, ...]:
         return (self.model, *self.aliases)
 
+    def rates_for(self, prompt_tokens: int, *, batch: bool = False) -> tuple[Rates, str]:
+        """Preise und Tarifbezeichnung für einen Aufruf mit `prompt_tokens` Eingabe-Token."""
+        standard, batch_rates, label = self.standard, self.batch, ""
+        for tier in self.tiers:
+            if prompt_tokens > tier.above:
+                standard, batch_rates = tier.standard, tier.batch
+                label = f", Prompt > {tier.above} Token"
+        if not batch:
+            return standard, "standard" + label
+        if batch_rates is None:
+            raise MissingRateError(f"{self.model}: kein Batch-Preis im Katalog{label}")
+        return batch_rates, "batch" + label
+
     def cost(self, usage: Usage, *, batch: bool = False) -> CostBreakdown:
         """Kosten für `usage` in `currency` (ungerundet)."""
-        rates = self.standard
-        tier = "standard"
-        if batch:
-            if self.batch is None:
-                raise MissingRateError(f"{self.model}: kein Batch-Preis im Katalog")
-            rates, tier = self.batch, "batch"
+        rates, tier = self.rates_for(usage.total_input, batch=batch)
         lines: list[CostLine] = []
 
         def add(bucket: str, qty: int, rate: Decimal | None, per: int = 1_000_000) -> None:
@@ -307,7 +349,7 @@ class ModelPrice:
         where = f"Preis {raw.get('provider', '?')}/{raw.get('model', '?')}"
         allowed = {
             "provider", "model", "currency", "standard", "batch", "source", "retrieved",
-            "default_cache_ttl", "valid_from", "valid_until", "aliases", "local", "notes",
+            "default_cache_ttl", "valid_from", "valid_until", "aliases", "local", "notes", "tier",
         }  # fmt: skip
         unknown = set(raw) - allowed
         if unknown:
@@ -335,6 +377,10 @@ class ModelPrice:
             aliases=tuple(aliases),
             local=bool(raw.get("local", False)),
             notes=str(raw.get("notes", "")),
+            tiers=tuple(
+                PromptTier.from_mapping(tier, f"{where}.tier[{i}]")
+                for i, tier in enumerate(raw.get("tier", ()))
+            ),
         )
 
 

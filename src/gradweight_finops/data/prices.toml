@@ -4,9 +4,8 @@
 # Jeder Eintrag nennt Quelle (source) und Prüfdatum (retrieved, «Stand»).
 # Listenpreise ändern sich; vor jeder Abrechnung gegen die Quelle prüfen
 # (`gradweight-finops prices check`). Nur Einträge, die an der Quelle
-# eindeutig ablesbar waren, sind aufgenommen. Anthropic- und Mistral-Preise
-# fehlen bewusst: die Primärquellen waren beim Erstellen nicht eindeutig
-# abrufbar. Eigene Einträge ergänzt man mit einer Override-Datei.
+# eindeutig ablesbar waren (zwei übereinstimmende Lesungen), sind
+# aufgenommen. Eigene Einträge ergänzt man mit einer Override-Datei.
 #
 # Werte als Strings, damit sie ohne Float-Umweg als Decimal gelesen werden.
 
@@ -143,3 +142,147 @@ output = "7.50"
 input = "0.75"
 cache_read = "0.075"
 output = "3.75"
+
+# --- Anthropic ---------------------------------------------------------------
+# Quelle: Tabellen «Model pricing» und «Batch processing»; API-IDs laut
+# https://platform.claude.com/docs/about-claude/models/overview (Zeile
+# «Claude API ID») und Modell-Liste des offiziellen SDK. Cache-Schreibpreise
+# je Lebensdauer (5m, 1h), Cache-Lesepreis = «Hits and refreshes».
+# Websuche: 10 USD je 1'000 Suchen; Web-Fetch ohne Zusatzkosten.
+# Batch-Preise für Cache-Lesen/-Schreiben stehen nicht in der Tabelle und
+# fehlen daher (ein Batch-Aufruf mit Cache-Token führt zu MissingRateError).
+# Ohne default_cache_ttl: fehlt in der Usage die cache_creation-Aufteilung,
+# wird der Schreibpreis nicht geraten. Thinking-Token sind laut SDK in
+# output_tokens enthalten und werden als Output abgerechnet.
+
+[[price]]
+provider = "anthropic"
+model = "claude-fable-5-1"
+currency = "USD"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+retrieved = "2026-10-27"
+notes = "Standard-Tarif; voller Kontext zum gleichen Preis laut Quelle."
+[price.standard]
+input = "10"
+cache_read = "0.25"
+output = "50"
+[price.standard.cache_write]
+"5m" = "12.50"
+"1h" = "20"
+[price.standard.per_request]
+web_search_requests = "0.01"
+web_fetch_requests = "0"
+[price.batch]
+input = "5"
+output = "25"
+
+[[price]]
+provider = "anthropic"
+model = "claude-opus-5-5"
+currency = "USD"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+retrieved = "2026-10-27"
+notes = "Standard-Tarif; Fast Mode nicht erfasst."
+[price.standard]
+input = "4"
+cache_read = "0.20"
+output = "20"
+[price.standard.cache_write]
+"5m" = "5"
+"1h" = "8"
+[price.standard.per_request]
+web_search_requests = "0.01"
+web_fetch_requests = "0"
+[price.batch]
+input = "2"
+output = "10"
+
+[[price]]
+provider = "anthropic"
+model = "claude-sonnet-5-5"
+currency = "USD"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+retrieved = "2026-10-27"
+notes = "Standard-Tarif."
+[price.standard]
+input = "2"
+cache_read = "0.10"
+output = "10"
+[price.standard.cache_write]
+"5m" = "2.50"
+"1h" = "4"
+[price.standard.per_request]
+web_search_requests = "0.01"
+web_fetch_requests = "0"
+[price.batch]
+input = "1"
+output = "5"
+
+# Haiku 5.5 hat eine Stufe nach Prompt-Länge: über 100'000 Eingabe-Token
+# (inkl. Cache lesen und schreiben) gelten für den ganzen Aufruf höhere Preise.
+[[price]]
+provider = "anthropic"
+model = "claude-haiku-5-5"
+currency = "USD"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+retrieved = "2026-10-27"
+notes = "Preise bis 100'000 Prompt-Token; darüber Stufe unten."
+[price.standard]
+input = "0.10"
+cache_read = "0.01"
+output = "0.50"
+[price.standard.cache_write]
+"5m" = "0.125"
+"1h" = "0.20"
+[price.standard.per_request]
+web_search_requests = "0.01"
+web_fetch_requests = "0"
+[price.batch]
+input = "0.05"
+output = "0.25"
+[[price.tier]]
+above = 100000
+[price.tier.standard]
+input = "0.50"
+cache_read = "0.05"
+output = "2.50"
+[price.tier.standard.cache_write]
+"5m" = "0.625"
+"1h" = "1"
+[price.tier.standard.per_request]
+web_search_requests = "0.01"
+web_fetch_requests = "0"
+[price.tier.batch]
+input = "0.25"
+output = "1.25"
+
+# --- Mistral -----------------------------------------------------------------
+# Quelle: Tabelle «Generalist models», Spalten Input, Cached input, Output,
+# Anzeige USD. API-Namen laut Modellkarten
+# https://docs.mistral.ai/models/model-cards/mistral-medium-3-5-26-04 und
+# https://docs.mistral.ai/models/mistral-small-4-0-26-03. Batch-Preise
+# stehen nicht in der Tabelle und fehlen.
+
+[[price]]
+provider = "mistral"
+model = "mistral-medium-3-5"
+currency = "USD"
+source = "https://docs.mistral.ai/inference/pricing"
+retrieved = "2026-10-27"
+notes = "Mistral Medium 3.5, Standard-Tarif."
+[price.standard]
+input = "1.5"
+cache_read = "0.15"
+output = "7.5"
+
+[[price]]
+provider = "mistral"
+model = "mistral-small-2603"
+currency = "USD"
+source = "https://docs.mistral.ai/inference/pricing"
+retrieved = "2026-10-27"
+notes = "Mistral Small 4, Standard-Tarif."
+[price.standard]
+input = "0.15"
+cache_read = "0.015"
+output = "0.6"

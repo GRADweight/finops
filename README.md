@@ -186,14 +186,24 @@ Mitgeliefert sind nur Einträge, die an der Quelle eindeutig ablesbar waren:
 | google | gemini-4-argon | ab 2026-12-01 | 4.00 | 0.20 | 20.00 | 2026-10-26 |
 | google | gemini-3.8-flash | bis 2026-12-31 | 0.75 | 0.075 | 3.75 | 2026-10-26 |
 | google | gemini-3.8-flash | ab 2027-01-01 | 1.50 | 0.15 | 7.50 | 2026-10-26 |
+| anthropic | claude-fable-5-1 | offen | 10 | 0.25 | 50 | 2026-10-27 |
+| anthropic | claude-opus-5-5 | offen | 4 | 0.20 | 20 | 2026-10-27 |
+| anthropic | claude-sonnet-5-5 | offen | 2 | 0.10 | 10 | 2026-10-27 |
+| anthropic | claude-haiku-5-5 | offen | 0.10 | 0.01 | 0.50 | 2026-10-27 |
+| anthropic | claude-haiku-5-5 | offen, Prompt > 100000 Token | 0.50 | 0.05 | 2.50 | 2026-10-27 |
+| mistral | mistral-medium-3-5 | offen | 1.5 | 0.15 | 7.5 | 2026-10-27 |
+| mistral | mistral-small-2603 | offen | 0.15 | 0.015 | 0.6 | 2026-10-27 |
 
-USD je 1M Token, Standard-Tarif; Cache-Schreibpreise und Batch-Preise stehen in
-der Datei. **Listenpreise ändern sich.** Vor jeder Abrechnung die Quellen
+USD je 1M Token, Standard-Tarif; Cache-Schreibpreise je Lebensdauer,
+Batch-Preise und der Preis der Anthropic-Websuche (0.01 USD je Suche) stehen in
+der Datei. Stufen nach Prompt-Länge (`PromptTier`) gelten für den ganzen
+Aufruf: Bei `claude-haiku-5-5` kostet ein Aufruf mit mehr als 100'000
+Eingabe-Token (inklusive Cache lesen und schreiben) in allen Buckets den
+höheren Preis. **Listenpreise ändern sich.** Vor jeder Abrechnung die Quellen
 prüfen; `gradweight-finops prices check --max-age-days 90` meldet Einträge,
-deren Stand älter ist (Exit-Code 1), die CI zeigt das als Warnung. Anthropic-
-und Mistral-Preise fehlen, weil die Primärquellen beim Erstellen nicht
-eindeutig abrufbar waren. Eigene oder vertraglich vereinbarte Preise kommen
-über eine Override-Datei, die alle Einträge desselben Modells ersetzt:
+deren Stand älter ist (Exit-Code 1), die CI zeigt das als Warnung. Eigene oder
+vertraglich vereinbarte Preise kommen über eine Override-Datei, die alle
+Einträge desselben Modells ersetzt:
 
 ```pycon
 >>> from datetime import date
@@ -202,8 +212,8 @@ eindeutig abrufbar waren. Eigene oder vertraglich vereinbarte Preise kommen
 ...     {
 ...         "price": [
 ...             {
-...                 "provider": "anthropic",
-...                 "model": "claude-sonnet-5",
+...                 "provider": "beispiel",
+...                 "model": "eigenes-modell",
 ...                 "currency": "USD",
 ...                 "source": "Rahmenvertrag 2026-07",
 ...                 "retrieved": "2026-10-01",
@@ -219,12 +229,12 @@ eindeutig abrufbar waren. Eigene oder vertraglich vereinbarte Preise kommen
 ...     }
 ... )
 >>> catalog = PriceCatalog.default().with_overrides(override)
->>> catalog.lookup("claude-sonnet-5", on=date(2026, 10, 26)).source
+>>> catalog.lookup("eigenes-modell", on=date(2026, 10, 26)).source
 'Rahmenvertrag 2026-07'
 
 ```
 
-(Die Werte im Override-Beispiel sind erfunden.)
+(Modell und Werte im Override-Beispiel sind erfunden.)
 
 ## Währungen
 
@@ -428,7 +438,7 @@ Exit-Codes: 0 in Ordnung, 1 Befund, 2 Eingabefehler.
 
 ## FinOps-Bench
 
-`gradweight-finops bench` führt 44 deterministische Fälle in 10 Kategorien
+`gradweight-finops bench` führt 46 deterministische Fälle in 10 Kategorien
 aus, jeder mit nachgerechneter Begründung; 7 Fälle sichern frühere Fehler ab.
 Die Baseline speichert je Fall einen Fingerabdruck des Ergebnisses: Jede
 Änderung eines Ergebnisses lässt die Tests scheitern, bis die Baseline bewusst
@@ -436,9 +446,11 @@ mit `scripts/make_baseline.py` neu geschrieben wird.
 
 ## Grenzen
 
-- **Preise:** nur die oben gelisteten Listenpreise, ohne Rabatte, Tarife für
-  lange Kontexte, Regional-Aufschläge, Audio- und Bildtarife (Audio-Token
-  führen zu einem Fehler) und ohne Speicherkosten für Kontext-Caches. Keine
+- **Preise:** nur die oben gelisteten Listenpreise, ohne Rabatte, ohne
+  OpenAI-Langkontext-Tarife, Regional- und Datenresidenz-Aufschläge, Fast
+  Mode, Audio- und Bildtarife (Audio-Token führen zu einem Fehler) und ohne
+  Speicherkosten für Kontext-Caches. Anthropic-Batch-Preise für Cache-Token
+  sind nicht tabelliert und fehlen (Fehler statt Schätzung). Keine
   automatische Aktualisierung.
 - **Usage:** Die Behandlung von Gemini `toolUsePromptTokenCount` als normale
   Eingabe und von OpenAI `cache_write_tokens` im Chat-Format als Teil von

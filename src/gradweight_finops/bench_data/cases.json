@@ -503,6 +503,54 @@
    }
   },
   {
+   "id": "p-06",
+   "category": "pricing",
+   "kind": "cost",
+   "note": "claude-sonnet-5-5: 1200 x 2 + 50000 x 0.10 + 3000 x 10 (Thinking als Output) = 0.0374 USD, plus 2 Websuchen x 0.01.",
+   "input": {
+    "model": "claude-sonnet-5-5",
+    "on": "2026-10-27",
+    "format": "anthropic",
+    "usage": {
+     "input_tokens": 1200,
+     "cache_read_input_tokens": 50000,
+     "cache_creation_input_tokens": 0,
+     "output_tokens": 3000,
+     "output_tokens_details": {
+      "thinking_tokens": 2200
+     },
+     "server_tool_use": {
+      "web_search_requests": 2,
+      "web_fetch_requests": 0
+     }
+    }
+   },
+   "expect": {
+    "total": "0.0574",
+    "currency": "USD"
+   }
+  },
+  {
+   "id": "p-07",
+   "category": "pricing",
+   "kind": "cost",
+   "note": "claude-haiku-5-5 mit 100001 Prompt-Token (inkl. Cache-Treffer): ganzer Aufruf zur Stufe über 100000 (0.50/0.05/2.50).",
+   "input": {
+    "model": "claude-haiku-5-5",
+    "on": "2026-10-27",
+    "usage": {
+     "input_tokens": 50001,
+     "cache_read_input_tokens": 50000,
+     "cache_creation_input_tokens": 0,
+     "output_tokens": 1000
+    }
+   },
+   "expect": {
+    "total": "0.0300005",
+    "currency": "USD"
+   }
+  },
+  {
    "id": "fx-01",
    "category": "fx",
    "kind": "fx",
