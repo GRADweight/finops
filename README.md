@@ -3,7 +3,7 @@
 **Das Vorgehen, um KI-Kosten in einem Schweizer KMU zu messen, zuzuordnen
 und zu steuern.** Nicht ein Dashboard, das verspricht — ein **technisch
 prüfbares Vorgehen**: ein deterministischer Kern, 22 dokumentierte
-FinOps-Bench-Cases, 77 pytest-Tests, CI grün auf Python 3.9/3.11/3.12,
+FinOps-Bench-Cases, 77 pytest-Tests, CI grün auf Python 3.11/3.12,
 null Netz, null externe Abhängigkeit im Kern.
 
 > **Statt** «wir haben ein KI-Cost-Dashboard»
@@ -127,7 +127,7 @@ print(rec.input_tokens, rec.cached_tokens, rec.cost)
 | **FOCUS-Import** — Cloud-Rechnung (1.2 JSON) in Meter-Vokabular, fail-loud | `finops/ingest.py` |
 | **22 FinOps-Bench-Cases** (6 Kategorien) + Regression-Snapshot | `finops/bench_data/` |
 | **77 pytest-Tests**, 6 Kategorien | `tests/` |
-| **CI grün** auf Py 3.9/3.11/3.12, null Netz | `.github/workflows/finops-bench.yml` |
+| **CI grün** auf Py 3.11/3.12, null Netz | `.github/workflows/finops-bench.yml` |
 | **Technischer Stack** (was wo läuft, was lokal) | `docs/technik-stack.md` |
 | **KPI-Raster** (Unit Economics, Cost-per-Task, Anomalie-Rate) | `docs/kpi.md` |
 | **Vorgehen** (der Ablauf, der Zyklus, die Rollen) | `docs/vorgehen.md` |
