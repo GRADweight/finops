@@ -1,0 +1,302 @@
+# Preiskatalog gradweight-finops
+#
+# Listenpreise in USD pro 1'000'000 Token, Standard-Tarif ohne Rabatte.
+# Jeder Eintrag nennt Quelle (source) und Prüfdatum (retrieved, «Stand»).
+# Listenpreise ändern sich; vor jeder Abrechnung gegen die Quelle prüfen
+# (`gradweight-finops prices check`). Nur Einträge, die an der Quelle
+# eindeutig ablesbar waren (zwei übereinstimmende Lesungen), sind
+# aufgenommen. Eigene Einträge ergänzt man mit einer Override-Datei.
+#
+# Werte als Strings, damit sie ohne Float-Umweg als Decimal gelesen werden.
+
+[meta]
+schema = 1
+
+# --- OpenAI ------------------------------------------------------------------
+# Quelle: Tabelle «Standard» der Flaggschiff-Modelle. Kurzkontext-Preise;
+# Langkontext-Tarife und der Aufschlag von 10 % für Regional Processing
+# sind nicht erfasst. Cache-Schreibpreise je Lebensdauer (30m, 12h) laut
+# https://developers.openai.com/api/docs/guides/prompt-caching
+# (1.25x bzw. 2.5x des Input-Preises; Lesen 0.1x, bei gpt-6.1-sol 0.05x).
+# Reasoning-Token werden als Output abgerechnet
+# (https://developers.openai.com/api/docs/guides/reasoning).
+
+[[price]]
+provider = "openai"
+model = "gpt-6-astra"
+currency = "USD"
+source = "https://developers.openai.com/api/docs/pricing"
+retrieved = "2026-10-26"
+default_cache_ttl = "30m"
+notes = "Standard-Tarif, Kurzkontext."
+[price.standard]
+input = "10.00"
+cache_read = "1.00"
+output = "50.00"
+[price.standard.cache_write]
+"30m" = "12.50"
+"12h" = "25.00"
+
+[[price]]
+provider = "openai"
+model = "gpt-6.1-sol"
+currency = "USD"
+source = "https://developers.openai.com/api/docs/pricing"
+retrieved = "2026-10-26"
+default_cache_ttl = "30m"
+notes = "Standard-Tarif, Kurzkontext."
+[price.standard]
+input = "2.00"
+cache_read = "0.10"
+output = "10.00"
+[price.standard.cache_write]
+"30m" = "2.50"
+"12h" = "5.00"
+
+[[price]]
+provider = "openai"
+model = "gpt-6-luna"
+currency = "USD"
+source = "https://developers.openai.com/api/docs/pricing"
+retrieved = "2026-10-26"
+default_cache_ttl = "30m"
+notes = "Standard-Tarif, Kurzkontext."
+[price.standard]
+input = "0.10"
+cache_read = "0.01"
+output = "0.50"
+[price.standard.cache_write]
+"30m" = "0.125"
+"12h" = "0.25"
+
+# --- Google Gemini API -------------------------------------------------------
+# Quelle: Paid Tier. «Output price (including thinking tokens)»; Thinking-
+# Token werden daher als Output abgerechnet. Aktionspreise mit festem
+# Enddatum sind als getrennte Gültigkeitsperioden erfasst. Speicherkosten
+# für expliziten Kontext-Cache (pro Stunde) sind nicht modelliert.
+
+[[price]]
+provider = "google"
+model = "gemini-4-argon"
+currency = "USD"
+source = "https://ai.google.dev/gemini-api/docs/pricing"
+retrieved = "2026-10-26"
+valid_until = "2026-11-30"
+notes = "Aktionspreis bis 30.11.2026; nur impliziter Cache."
+[price.standard]
+input = "2.00"
+cache_read = "0.10"
+output = "10.00"
+[price.batch]
+input = "1.00"
+cache_read = "0.05"
+output = "5.00"
+
+[[price]]
+provider = "google"
+model = "gemini-4-argon"
+currency = "USD"
+source = "https://ai.google.dev/gemini-api/docs/pricing"
+retrieved = "2026-10-26"
+valid_from = "2026-12-01"
+notes = "Preis ab 1.12.2026 laut Quelle; nur impliziter Cache."
+[price.standard]
+input = "4.00"
+cache_read = "0.20"
+output = "20.00"
+[price.batch]
+input = "2.00"
+cache_read = "0.10"
+output = "10.00"
+
+[[price]]
+provider = "google"
+model = "gemini-3.8-flash"
+currency = "USD"
+source = "https://ai.google.dev/gemini-api/docs/pricing"
+retrieved = "2026-10-26"
+valid_until = "2026-12-31"
+notes = "Aktionspreis bis 31.12.2026; Cache-Speicher (0.50 USD/1M Token/h) nicht modelliert."
+[price.standard]
+input = "0.75"
+cache_read = "0.075"
+output = "3.75"
+[price.batch]
+input = "0.375"
+cache_read = "0.0375"
+output = "1.875"
+
+[[price]]
+provider = "google"
+model = "gemini-3.8-flash"
+currency = "USD"
+source = "https://ai.google.dev/gemini-api/docs/pricing"
+retrieved = "2026-10-26"
+valid_from = "2027-01-01"
+notes = "Preis ab 1.1.2027 laut Quelle; Cache-Speicher (1.00 USD/1M Token/h) nicht modelliert."
+[price.standard]
+input = "1.50"
+cache_read = "0.15"
+output = "7.50"
+[price.batch]
+input = "0.75"
+cache_read = "0.075"
+output = "3.75"
+
+# --- Anthropic ---------------------------------------------------------------
+# Quelle: Tabellen «Model pricing» und «Batch processing»; API-IDs laut
+# https://platform.claude.com/docs/about-claude/models/overview (Zeile
+# «Claude API ID») und Modell-Liste des offiziellen SDK. Cache-Schreibpreise
+# je Lebensdauer (5m, 1h), Cache-Lesepreis = «Hits and refreshes».
+# Websuche: 10 USD je 1'000 Suchen; Web-Fetch ohne Zusatzkosten.
+# Batch-Preise für Cache-Lesen/-Schreiben stehen nicht in der Tabelle und
+# fehlen daher (ein Batch-Aufruf mit Cache-Token führt zu MissingRateError).
+# Ohne default_cache_ttl: fehlt in der Usage die cache_creation-Aufteilung,
+# wird der Schreibpreis nicht geraten. Thinking-Token sind laut SDK in
+# output_tokens enthalten und werden als Output abgerechnet.
+# Datenresidenz: inference_geo «us» kostet für Modelle ab Claude 4.6 das
+# 1.1-Fache auf alle Token-Kategorien (geo_multiplier). Fast Mode (Opus 5.5):
+# 8/40 USD je 1M; Cache-Preise im Fast Mode sind nicht tabelliert und fehlen.
+
+[[price]]
+provider = "anthropic"
+model = "claude-fable-5-1"
+currency = "USD"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+retrieved = "2026-10-27"
+notes = "Standard-Tarif; voller Kontext zum gleichen Preis laut Quelle."
+[price.standard]
+input = "10"
+cache_read = "0.25"
+output = "50"
+[price.standard.cache_write]
+"5m" = "12.50"
+"1h" = "20"
+[price.standard.per_request]
+web_search_requests = "0.01"
+web_fetch_requests = "0"
+[price.batch]
+input = "5"
+output = "25"
+[price.geo_multiplier]
+us = "1.1"
+
+[[price]]
+provider = "anthropic"
+model = "claude-opus-5-5"
+currency = "USD"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+retrieved = "2026-10-27"
+notes = "Standard-Tarif; Fast Mode erfasst (ohne Cache-Preise, nicht mit Batch)."
+[price.standard]
+input = "4"
+cache_read = "0.20"
+output = "20"
+[price.standard.cache_write]
+"5m" = "5"
+"1h" = "8"
+[price.standard.per_request]
+web_search_requests = "0.01"
+web_fetch_requests = "0"
+[price.batch]
+input = "2"
+output = "10"
+[price.geo_multiplier]
+us = "1.1"
+[price.fast]
+input = "8"
+output = "40"
+
+[[price]]
+provider = "anthropic"
+model = "claude-sonnet-5-5"
+currency = "USD"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+retrieved = "2026-10-27"
+notes = "Standard-Tarif."
+[price.standard]
+input = "2"
+cache_read = "0.10"
+output = "10"
+[price.standard.cache_write]
+"5m" = "2.50"
+"1h" = "4"
+[price.standard.per_request]
+web_search_requests = "0.01"
+web_fetch_requests = "0"
+[price.batch]
+input = "1"
+output = "5"
+[price.geo_multiplier]
+us = "1.1"
+
+# Haiku 5.5 hat eine Stufe nach Prompt-Länge: über 100'000 Eingabe-Token
+# (inkl. Cache lesen und schreiben) gelten für den ganzen Aufruf höhere Preise.
+[[price]]
+provider = "anthropic"
+model = "claude-haiku-5-5"
+currency = "USD"
+source = "https://platform.claude.com/docs/en/about-claude/pricing"
+retrieved = "2026-10-27"
+notes = "Preise bis 100'000 Prompt-Token; darüber Stufe unten."
+[price.standard]
+input = "0.10"
+cache_read = "0.01"
+output = "0.50"
+[price.standard.cache_write]
+"5m" = "0.125"
+"1h" = "0.20"
+[price.standard.per_request]
+web_search_requests = "0.01"
+web_fetch_requests = "0"
+[price.batch]
+input = "0.05"
+output = "0.25"
+[price.geo_multiplier]
+us = "1.1"
+[[price.tier]]
+above = 100000
+[price.tier.standard]
+input = "0.50"
+cache_read = "0.05"
+output = "2.50"
+[price.tier.standard.cache_write]
+"5m" = "0.625"
+"1h" = "1"
+[price.tier.standard.per_request]
+web_search_requests = "0.01"
+web_fetch_requests = "0"
+[price.tier.batch]
+input = "0.25"
+output = "1.25"
+
+# --- Mistral -----------------------------------------------------------------
+# Quelle: Tabelle «Generalist models», Spalten Input, Cached input, Output,
+# Anzeige USD. API-Namen laut Modellkarten
+# https://docs.mistral.ai/models/model-cards/mistral-medium-3-5-26-04 und
+# https://docs.mistral.ai/models/mistral-small-4-0-26-03. Batch-Preise
+# stehen nicht in der Tabelle und fehlen.
+
+[[price]]
+provider = "mistral"
+model = "mistral-medium-3-5"
+currency = "USD"
+source = "https://docs.mistral.ai/inference/pricing"
+retrieved = "2026-10-27"
+notes = "Mistral Medium 3.5, Standard-Tarif."
+[price.standard]
+input = "1.5"
+cache_read = "0.15"
+output = "7.5"
+
+[[price]]
+provider = "mistral"
+model = "mistral-small-2603"
+currency = "USD"
+source = "https://docs.mistral.ai/inference/pricing"
+retrieved = "2026-10-27"
+notes = "Mistral Small 4, Standard-Tarif."
+[price.standard]
+input = "0.15"
+cache_read = "0.015"
+output = "0.6"

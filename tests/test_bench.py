@@ -1,78 +1,54 @@
-"""finops/tests/test_bench.py — FinOps-Bench + Regression-Snapshot.
+"""Bench und Regressionstor."""
 
-Die Bench ist das Kernstück: 18 dokumentierte Cases in 4 Kategorien,
-deterministisch, null Netz.  Jeder Case trägt eine `note` mit der
-Begründung (s. guardrails/guard/bench_data für das Vorbild).
+from __future__ import annotations
 
-tests/test_bench_regression.py blockt PRs, die einen Case brechen
-(via finops/bench_data/finops-bench-baseline.json).
-"""
+from gradweight_finops.bench import digest, load_baseline, load_cases, run, summary_lines
 
-import json
-from pathlib import Path
-
-from finops import bench as _bench
-from finops.bench import run, BENCH_PATH
+REQUIRED_CATEGORIES = {
+    "usage", "pricing", "fx", "anomaly", "routing",
+    "budget", "forecast", "focus", "chargeback", "allocation",
+}  # fmt: skip
 
 
-BASELINE = BENCH_PATH.parent / "finops-bench-baseline.json"
+def test_all_cases_pass() -> None:
+    failed = [r for r in run() if not r.passed]
+    assert not failed, "\n".join(summary_lines(failed))
 
 
-def load_bench():
-    with open(BENCH_PATH, encoding="utf-8") as f:
-        return json.load(f)
+def test_baseline_covers_exactly_the_cases() -> None:
+    case_ids = [c["id"] for c in load_cases()]
+    assert len(case_ids) == len(set(case_ids)), "doppelte Fall-IDs"
+    assert set(load_baseline()) == set(case_ids)
 
 
-def test_all_cases_pass():
-    results = run(load_bench())
-    failed = [r for r in results if not r.passed]
-    assert not failed, "Fehlende Cases:\n" + \
-        "\n".join(r.line() for r in failed)
+def test_results_unchanged_against_baseline() -> None:
+    """Regressionstor: jede Ergebnisänderung braucht eine bewusst neu erzeugte Baseline."""
+    baseline = load_baseline()
+    changed = [r.case_id for r in run() if r.digest != baseline[r.case_id]["digest"]]
+    assert not changed, f"Ergebnisse geändert: {changed}; prüfen, dann scripts/make_baseline.py"
 
 
-def test_bench_has_all_categories():
-    results = run(load_bench())
-    cats = {r.category for r in results}
-    assert {"pricing", "routing", "budget", "anomaly",
-            "forecast", "ingest"} <= cats
+def test_every_case_is_documented_and_categories_complete() -> None:
+    cases = load_cases()
+    assert all(c.get("note") for c in cases)
+    assert {c["category"] for c in cases} == REQUIRED_CATEGORIES
+    regressions = [c for c in cases if c.get("regression")]
+    assert len(regressions) >= 7  # je ein Fall pro behobenem Befund aus dem Review
 
 
-def test_bench_case_count_ge_15():
-    results = run(load_bench())
-    assert len(results) >= 15, f"Nur {len(results)} Cases erwartet mind. 15"
-
-
-def test_bench_fail_loud_for_unknown_kind():
-    # Ein Case mit unbekannter Art muss fehlschlagen, nicht still
-    fake = {"cases": [{"id": "x", "category": "x", "kind": "unknown",
-                       "input": {}, "expect": {}}]}
-    results = run(fake)
-    assert not results[0].passed
-
-
-def test_bench_json_output_roundtrip():
-    """Jede Zeile tragt PASS/FAIL — so prüft CI ohne JSON."""
-    results = run(load_bench())
-    assert all(("PASS" in r.line() or "FAIL" in r.line()) for r in results)
-
-
-def test_bench_regression_against_baseline():
-    """Wenn es eine Baseline gibt, blockt jeder neue PR,
-    der einen Case bricht (s. guardrails/test_bench_regression.py).
-
-    Baseline-Format: Liste aus {id, passed, ...}.  Wir vergleichen
-    pro Case-Id: war in Baseline grün -> heute darf nicht mehr rot
-    sein.
-    """
-    if not BASELINE.exists():
-        return  # noch keine Baseline -> Skip
-    with open(BASELINE, encoding="utf-8") as f:
-        baseline = json.load(f)
-    baseline_pass = {entry["id"]: bool(entry.get("passed", True))
-                     for entry in baseline}
-    current = run(load_bench())
-    current_status = {r.case_id: r.passed for r in current}
-    for cid, was_green in baseline_pass.items():
-        if was_green:
-            assert current_status.get(cid, False), \
-                f"Regression: {cid} war in Baseline grün, ist jetzt rot"
+def test_unknown_kind_and_exceptions_fail() -> None:
+    results = run(
+        [
+            {"id": "x-1", "category": "x", "kind": "gibt-es-nicht", "input": {}, "expect": {}},
+            {
+                "id": "x-2",
+                "category": "x",
+                "kind": "cost",
+                "input": {"model": "fehlt", "on": "2026-01-01", "usage": {}},
+                "expect": {},
+            },
+        ]
+    )
+    assert [r.passed for r in results] == [False, False]
+    assert "exception" in results[1].got
+    assert digest({"a": 1}) == digest({"a": 1}) != digest({"a": 2})
