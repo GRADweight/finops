@@ -32,7 +32,7 @@ Betriebsschichten, keine Voraussetzungen.
 - `tests/`              — 55 pytest-Tests (6 Dateien, 4 Kategorien)
 - `scripts/`            — make-baseline.py (Regression-Snapshot-Generator)
 - `examples/`           — demo.py (Showback-Report), smoke_test.py (5 Checks)
-- `.github/workflows/finops-bench.yml` — CI (Py 3.9 / 3.11 / 3.12), kein Netz nötig
+- `.github/workflows/finops-bench.yml` — CI (Py 3.11 / 3.12), kein Netz nötig
 - `docs/`               — vorgehen.md, finops-framework-ai.md, technik-stack.md,
   kpi.md, referenzen.md, grenzen.md
 
