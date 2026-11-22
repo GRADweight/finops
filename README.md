@@ -17,9 +17,9 @@ null Netz, null externe Abhängigkeit im Kern.
 > ein Test.
 
 Das ist GRADweight · **finops**. Eine vierte Service-Linie neben
-[GRADtrain](https://github.com/GRADweight/training),
+GRADtrain (KI-Training),
 [GRADmap](https://github.com/GRADweight/governance) und
-[GRADbuild](https://github.com/GRADweight/engineering): wo die anderen
+GRADbuild (KI-Engineering): wo die anderen
 drei *können*, *rahmen* und *laufen* betreffen, misst diese *was es
 kostet* — und zwingt damit die anderen drei, ihre Entscheidungen in
 Geld und Token zu begründen.

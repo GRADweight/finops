@@ -53,8 +53,8 @@
 |---|---|
 | [gradweight](https://github.com/GRADweight/gradweight) (Hub) | Org-Nav, DSG-Kontext, drei Service-Linien |
 | [governance](https://github.com/GRADweight/governance) (GRADmap) | KI-Register, G0-Gate, DSG-Entscheid (Rahmen nicht finops) |
-| [engineering](https://github.com/GRADweight/engineering) (GRADbuild) | S1–S4 (S3=90% autonom) — Kostenpunkt je Stufe |
-| [training](https://github.com/GRADweight/training) (GRADtrain) | L1–L3 — Re-Work-Senkung, KPI pro Team |
+| _(GRADbuild)_ | S1–S4 (S3=90% autonom) — Kostenpunkt je Stufe; intern, auf Anfrage |
+| _(GRADtrain)_ | L1–L3 — Re-Work-Senkung, KPI pro Team; intern, auf Anfrage |
 | [guardrails](https://github.com/GRADweight/guardrails) | `guard/` Signatur + `LLMJudge` — pluggbar in finops-Meter |
 | [platforms](https://github.com/GRADweight/platforms) | LiteLLM + Open-WebUI + Ollama — Cloud-Lokal (finops-Schicht 1) |
 | [contactcenter](https://github.com/GRADweight/contactcenter) | RAG-Beispiel mit Token-Kosten (Showback-Beispiel) |
